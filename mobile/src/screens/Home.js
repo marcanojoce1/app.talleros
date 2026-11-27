@@ -198,7 +198,7 @@ export default function HomeScreen({ navigation, route }) {
   const cur = (data.config && data.config.currency && data.config.currency.sym) || 'Bs.';
 
   // Trabajos del técnico: los asignados a él y no cerrados
-  const misTrabajos = vehicles.filter((v) => v.recepcion && !v.cerrada && v.mech === me.nombre);
+  const misTrabajos = vehicles.filter((v) => v.recepcion && !v.cerrada && (v.mech === me.nombre || (Array.isArray(v.mechsExtra) && v.mechsExtra.includes(me.nombre))));
   // Vehículos del cliente
   const misVehiculos = vehicles.filter((v) => (v.owner || '') === me.nombre);
   const todasCitas = data.citas || [];
@@ -338,9 +338,12 @@ export default function HomeScreen({ navigation, route }) {
           <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
             refreshControl={<RefreshControl refreshing={refrescando} onRefresh={cargarManual} />}>
             {misTrabajos.length ? misTrabajos.map((v, i) => (
-              <TrabajoCard key={v.id} v={v} i={i} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === v.owner)} abierto={abierto === v.id}
-                onToggle={() => setAbierto(abierto === v.id ? null : v.id)}
-                data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => setToast('✅ Trabajo marcado como terminado')} />
+              <View key={v.id}>
+                {v.mech !== me.nombre ? <Text style={[s.muted, { marginLeft: 4, marginBottom: 4 }]}>🤝 Eres ayudante en este trabajo · técnico principal: {v.mech || '—'}</Text> : null}
+                <TrabajoCard v={v} i={i} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === v.owner)} abierto={abierto === v.id}
+                  onToggle={() => setAbierto(abierto === v.id ? null : v.id)}
+                  data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => setToast('✅ Trabajo marcado como terminado')} />
+              </View>
             )) : <Text style={s.muted}>No tienes trabajos asignados ahora mismo.</Text>}
           </ScrollView>
         )}
@@ -523,7 +526,7 @@ export default function HomeScreen({ navigation, route }) {
                       <View style={s.heroBar}><View style={[s.heroFill, { width: (x.progress || 0) + '%' }]} /></View>
                     </View>
                   )}
-                  <Text style={[s.heroLbl, { marginTop: 10 }]}>🔧 {x.mech || 'Por asignar'}{x.motivo ? ' · ' + x.motivo : ''}</Text>
+                  <Text style={[s.heroLbl, { marginTop: 10 }]}>🔧 {x.mech || 'Por asignar'}{(x.mechsExtra || []).length ? ' + ' + x.mechsExtra.join(', ') : ''}{x.motivo ? ' · ' + x.motivo : ''}</Text>
                   <Text style={{ color: '#F5B700', fontWeight: '800', fontSize: 12.5, marginTop: 8 }}>Toca para ver más detalles →</Text>
                 </TouchableOpacity>
               );
@@ -562,13 +565,13 @@ export default function HomeScreen({ navigation, route }) {
                   <View><Text style={s.heroLbl}>Fecha de ingreso</Text><Text style={s.heroVal}>{fechaCorta(v.ingreso)}</Text></View>
                   <View style={{ flex: 1 }}><Text style={s.heroLbl}>Último avance</Text><Text style={s.heroVal} numberOfLines={1}>{(v.advances || []).length ? ((v.advances.filter(avVisibleCliente).slice(-1)[0] || {}).ago || (v.advances.filter(avVisibleCliente).slice(-1)[0] || {}).t || 'Sin avances') : 'Sin avances'}</Text></View>
                 </View>
-                <Text style={[s.heroLbl, { marginTop: 12 }]}>🔧 Técnico: {v.mech || 'por asignar'}</Text>
+                <Text style={[s.heroLbl, { marginTop: 12 }]}>🔧 Técnico: {v.mech || 'por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}</Text>
               </View>
 
               {/* Técnico asignado + seguimiento */}
               <View style={s.card}>
                 <Text style={s.cardH}>Técnico asignado</Text>
-                <Text style={s.cardTxt}>{v.mech || 'Por asignar'}{v.motivo ? ' · ' + v.motivo : ''}</Text>
+                <Text style={s.cardTxt}>{v.mech || 'Por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}{v.motivo ? ' · ' + v.motivo : ''}</Text>
 
                 <Text style={[s.cardH, { marginTop: 16 }]}>Seguimiento</Text>
                 {(v.advances || []).filter(avVisibleCliente).length ? [...(v.advances || [])].filter(avVisibleCliente).reverse().map((a, i) => (

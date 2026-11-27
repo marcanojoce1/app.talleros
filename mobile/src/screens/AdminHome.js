@@ -329,11 +329,13 @@ export default function AdminHomeScreen({ navigation, route }) {
   const [tecnicoElegido, setTecnicoElegido] = useState('');
   const [busqTec, setBusqTec] = useState('');
   const [tecAbierto, setTecAbierto] = useState(false);
+  const [soloCambiarTec, setSoloCambiarTec] = useState(false); // true = solo cambiar el técnico (sin cambiar estado)
+  const [ayudantesElegidos, setAyudantesElegidos] = useState([]); // técnicos ayudantes (además del principal)
   const cambiarEstadoOrden = async (id, code) => {
     if (code === 'rep') {
       const veh = (data.vehicles || []).find((v) => v.id === id);
       if (veh && !veh.mech) {
-        setTecnicoElegido(''); setBusqTec(''); setTecAbierto(false); setAsignarTecnicoOpen(id);
+        setSoloCambiarTec(false); setTecnicoElegido(''); setBusqTec(''); setTecAbierto(false); setAsignarTecnicoOpen(id);
         // Trae técnicos frescos (por si alguien se acaba de marcar como dual-rol) SIN reemplazar el resto
         // de los datos locales — antes esto recargaba todo y podía borrar de la pantalla un cambio recién hecho.
         if (taller) getState(taller.id).then((d) => { if (d && Array.isArray(d.mecanicos)) setData((prev) => ({ ...prev, mecanicos: d.mecanicos })); }).catch(() => {});
@@ -349,8 +351,34 @@ export default function AdminHomeScreen({ navigation, route }) {
     });
     guardar({ ...data, vehicles: vs });
   };
+  const listaTecnicos = () => {
+    const base = (data.mecanicos || []).filter((m) => m.activo !== false);
+    return (esMechOk && me && me.nombre && !base.some((m) => m.n === me.nombre)) ? [...base, { id: 'yo', n: me.nombre }] : base;
+  };
+  const abrirCambiarTecnico = (item) => {
+    setSoloCambiarTec(true); setAyudantesElegidos(Array.isArray(item.mechsExtra) ? item.mechsExtra : []); setTecnicoElegido(item.mech || ''); setBusqTec(''); setTecAbierto(false); setAsignarTecnicoOpen(item.id);
+    if (taller) getState(taller.id).then((d) => { if (d && Array.isArray(d.mecanicos)) setData((prev) => ({ ...prev, mecanicos: d.mecanicos })); }).catch(() => {});
+  };
   const confirmarAsignarTecnicoYProceso = () => {
     if (!tecnicoElegido) { Alert.alert('Falta', 'Selecciona un técnico.'); return; }
+    if (soloCambiarTec) {
+      const idV = asignarTecnicoOpen;
+      const elegido = tecnicoElegido;
+      const ayud = ayudantesElegidos.filter((n) => n !== elegido);
+      const vs2 = (data.vehicles || []).map((v) => {
+        if (v.id !== idV) return v;
+        const antesAy = Array.isArray(v.mechsExtra) ? v.mechsExtra : [];
+        const partes = [];
+        if (v.mech !== elegido) partes.push('Técnico: ' + (v.mech || 'sin asignar') + ' → ' + elegido);
+        if (antesAy.join('|') !== ayud.join('|')) partes.push('Ayudantes: ' + (ayud.length ? ayud.join(', ') : 'ninguno'));
+        const nv = { ...v, mech: elegido, mechsExtra: ayud };
+        if (partes.length) nv.advances = [...(v.advances || []), { t: 'Técnicos actualizados', m: 'Administración · ' + partes.join(' · '), type: 'nota', ago: 'ahora' }];
+        return nv;
+      });
+      setAsignarTecnicoOpen(null); setSoloCambiarTec(false);
+      setTimeout(() => { guardar({ ...data, vehicles: vs2 }); Alert.alert('Técnicos actualizados', 'Principal: ' + elegido + (ayud.length ? '\nAyudantes: ' + ayud.join(', ') : '')); }, 350);
+      return;
+    }
     const vActual = (data.vehicles || []).find((v) => v.id === asignarTecnicoOpen);
     const vs = (data.vehicles || []).map((v) => {
       if (v.id !== asignarTecnicoOpen) return v;
@@ -577,6 +605,12 @@ export default function AdminHomeScreen({ navigation, route }) {
                               <Text style={[s.ordBtnT, { color: '#374151' }]}>Editar acta</Text>
                             </TouchableOpacity>
                           ) : null}
+                          {(item.status && item.status !== 'espera' && item.status !== 'reprog' && item.status !== 'term' && item.status !== 'ent' && !item.cerrada) ? (
+                            <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#FFF1E6', borderColor: '#F5C9A0' }]} activeOpacity={0.7} onPress={() => abrirCambiarTecnico(item)}>
+                              <Text style={s.ordBtnIc}>🔧</Text>
+                              <Text style={[s.ordBtnT, { color: '#9A4B00' }]}>Técnicos</Text>
+                            </TouchableOpacity>
+                          ) : null}
                         </View>
                       </View>
                     );
@@ -736,13 +770,16 @@ export default function AdminHomeScreen({ navigation, route }) {
       <Modal visible={!!asignarTecnicoOpen} transparent animationType="fade" onRequestClose={() => setAsignarTecnicoOpen(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 20 }}>
-            <Text style={{ fontSize: 16, fontWeight: '800', color: '#16191d', marginBottom: 6 }}>Asignar técnico</Text>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#16191d', marginBottom: 6 }}>{soloCambiarTec ? 'Técnicos de la orden' : 'Asignar técnico'}</Text>
             <Text style={{ fontSize: 13, color: '#6b7480', marginBottom: 14 }}>
-              Antes de pasar este vehículo a "En proceso", indica qué técnico lo va a atender.
+              {soloCambiarTec ? 'Cambia el técnico principal o agrega ayudantes. El estado, el avance y el acta no cambian.' : 'Antes de pasar este vehículo a "En proceso", indica qué técnico lo va a atender.'}
             </Text>
             {/* Desplegable + buscador DENTRO de la misma ventana (no abre otra ventana encima: en Android eso se cuelga) */}
             {(() => {
-              const activos = mecanicos.filter((m) => m.activo !== false);
+              const baseTec = mecanicos.filter((m) => m.activo !== false);
+              const activos = (esMechOk && me && me.nombre && !baseTec.some((m) => m.n === me.nombre))
+                ? [...baseTec, { id: 'yo', n: me.nombre, sp: 'Tú (Administrador y Técnico)' }]
+                : baseTec;
               const nz = (t) => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
               const palabras = nz(busqTec).split(/\s+/).filter(Boolean);
               const lista = palabras.length ? activos.filter((m) => { const t = nz((m.n || '') + ' ' + (m.sp || '') + ' ' + (m.tel || '')); return palabras.every((w) => t.includes(w)); }) : activos;
@@ -777,12 +814,30 @@ export default function AdminHomeScreen({ navigation, route }) {
                 </View>
               );
             })()}
+            {soloCambiarTec ? (
+              <View style={{ marginTop: 14 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#16191d', marginBottom: 2 }}>🤝 Técnicos ayudantes (opcional)</Text>
+                <Text style={{ fontSize: 11.5, color: '#6b7480', marginBottom: 8 }}>También verán este trabajo en "Mis trabajos" y podrán registrar avances. El pago del honorario va al técnico principal.</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {listaTecnicos().filter((m) => m.n !== tecnicoElegido).map((m) => {
+                    const on = ayudantesElegidos.includes(m.n);
+                    return (
+                      <TouchableOpacity key={String(m.id) + m.n} activeOpacity={0.7} onPress={() => setAyudantesElegidos((prev) => (prev.includes(m.n) ? prev.filter((x) => x !== m.n) : [...prev, m.n]))}
+                        style={{ paddingVertical: 7, paddingHorizontal: 11, borderRadius: 16, borderWidth: 1.5, borderColor: on ? '#16A34A' : '#d8dde3', backgroundColor: on ? '#ECFDF3' : '#fff' }}>
+                        <Text style={{ fontSize: 13, fontWeight: on ? '800' : '600', color: '#16191d' }}>{on ? '✓ ' : ''}{m.n}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {!listaTecnicos().filter((m) => m.n !== tecnicoElegido).length ? <Text style={{ fontSize: 12.5, color: '#6b7480' }}>No hay otros técnicos para agregar.</Text> : null}
+                </View>
+              </View>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
               <TouchableOpacity style={{ flex: 1, padding: 12, borderRadius: 10, backgroundColor: '#eef0f2', alignItems: 'center' }} onPress={() => setAsignarTecnicoOpen(null)}>
                 <Text style={{ fontWeight: '700', color: '#6b7480' }}>Cancelar</Text>
               </TouchableOpacity>
               <TouchableOpacity style={{ flex: 1, padding: 12, borderRadius: 10, backgroundColor: '#F5B700', alignItems: 'center' }} onPress={confirmarAsignarTecnicoYProceso}>
-                <Text style={{ fontWeight: '700', color: '#16191d' }}>Asignar y continuar</Text>
+                <Text style={{ fontWeight: '700', color: '#16191d' }}>{soloCambiarTec ? 'Guardar' : 'Asignar y continuar'}</Text>
               </TouchableOpacity>
             </View>
           </View>

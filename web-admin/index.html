@@ -2650,7 +2650,7 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
    <div class="kv"><span class="k">Placa</span><span class="vv"><span class="plate">${v.plate}</span></span></div>
    <div class="kv"><span class="k">Cliente</span><span class="vv">${v.owner}</span></div>
    <div class="kv"><span class="k">Trabajo</span><span class="vv">${v.motivo}</span></div>
-   <div class="kv"><span class="k">Técnico</span><span class="vv">${v.mech||'Por asignar'}</span></div>
+   <div class="kv"><span class="k">Técnico</span><span class="vv">${v.mech||'Por asignar'}${(v.mechsExtra&&v.mechsExtra.length)?` <span style="color:var(--muted);font-weight:500">+ ${v.mechsExtra.join(', ')}</span>`:''}${(!v.cerrada&&v.status!=='term'&&v.status!=='ent')?` <button class="wbtn wbtn-g" style="padding:2px 9px;margin-left:8px;font-size:11.5px" onclick="abrirCambiarTecnico(${v.id})">Cambiar / agregar</button>`:''}</span></div>
    <div class="kv"><span class="k">Ingreso</span><span class="vv">${fmtDate(v.ingreso)} · <b style="color:${d>5?'var(--red)':'var(--amber)'}">${d} día${d===1?'':'s'}</b> en taller</span></div>
    <div class="kv"><span class="k">Avance</span><span class="vv">${v.progress}%</span></div>
    <div class="kv"><span class="k">Costo</span><span class="vv" style="color:var(--green)">${curSym()} ${(v.cost||0).toLocaleString('es-VE')}</span></div>
@@ -2690,8 +2690,61 @@ async function abrirModalAsignarTecnico(id){
   }catch(e){/* si falla, seguimos con lo que ya había en memoria */}
   document.getElementById('modalH').innerHTML=`<h2>Asignar técnico</h2>`;
   document.getElementById('modalB').innerHTML=`<p style="font-size:13px;color:var(--muted);margin-bottom:10px">Antes de pasar <b>${v.model} — ${v.plate}</b> a "En proceso", indica qué técnico lo va a atender.</p>
-    <div class="fld"><label>Técnico</label><select id="asignarMechSel">${(store.mecanicos||[]).filter(m=>m.activo!==false).map(m=>`<option>${m.n}</option>`).join('')||'<option disabled>No hay técnicos registrados</option>'}</select></div>
+    <div class="fld"><label>Técnico</label><select id="asignarMechSel">${nombresTecnicos().map(n=>`<option>${n}</option>`).join('')||'<option disabled>No hay técnicos registrados</option>'}</select></div>
     <button class="wbtn wbtn-d" style="width:100%;justify-content:center" onclick="confirmarAsignarTecnico(${id})">Asignar y pasar a En proceso</button>`;
+}
+// Nombres de los técnicos activos. Si quien está conectado es "Administrador y Técnico" y todavía
+// no aparece en la lista del taller, se agrega para que pueda asignarse el trabajo a sí mismo.
+function nombresTecnicos(){
+  const n=(store.mecanicos||[]).filter(m=>m.activo!==false).map(m=>m.n);
+  if(ME&&ME.esMech&&ME.nombre&&!n.includes(ME.nombre))n.push(ME.nombre);
+  return n;
+}
+async function abrirCambiarTecnico(id){
+  const v=veh(id);
+  document.getElementById('modalH').innerHTML=`<h2>Técnicos de la orden</h2>`;
+  document.getElementById('modalB').innerHTML=`<p style="font-size:13px;color:var(--muted)">Cargando técnicos…</p>`;
+  document.getElementById('modal').classList.add('on');
+  try{
+    const fresco=await apiReq('/api/state?taller='+CURRENT_TALLER);
+    if(fresco&&fresco.data&&fresco.data.mecanicos)store.mecanicos=fresco.data.mecanicos;
+  }catch(e){/* seguimos con lo que ya había en memoria */}
+  const nombres=nombresTecnicos();
+  const ay=Array.isArray(v.mechsExtra)?v.mechsExtra:[];
+  document.getElementById('modalB').innerHTML=`<p style="font-size:13px;color:var(--muted);margin-bottom:10px"><b>${v.model} — ${v.plate}</b><br>Técnico principal actual: <b>${v.mech||'sin asignar'}</b>. El estado, el avance y el acta no cambian.</p>
+    <div class="fld"><label>Técnico principal</label><select id="cambiarMechSel" onchange="refrescarAyudantes()">${nombres.map(n=>`<option${n===v.mech?' selected':''}>${n}</option>`).join('')||'<option disabled>No hay técnicos registrados</option>'}</select></div>
+    <div class="fld"><label>🤝 Técnicos ayudantes (opcional)</label><div id="cambiarAyBox" style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow:auto;padding:4px 0"></div>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:4px">También verán este trabajo en "Mis trabajos" y podrán registrar avances. El honorario se paga al técnico principal.</div></div>
+    <button class="wbtn wbtn-d" style="width:100%;justify-content:center" onclick="confirmarCambiarTecnico(${id})">Guardar</button>`;
+  window._aySel=ay.slice();
+  refrescarAyudantes();
+}
+function refrescarAyudantes(){
+  const box=document.getElementById('cambiarAyBox');const sel=document.getElementById('cambiarMechSel');if(!box||!sel)return;
+  const otros=nombresTecnicos().filter(n=>n!==sel.value);
+  window._aySel=(window._aySel||[]).filter(n=>n!==sel.value);
+  box.innerHTML=otros.length?otros.map((n,i)=>`<label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0"><input type="checkbox" ${window._aySel.includes(n)?'checked':''} onchange="toggleAyudante(${i})" data-n="${n.replace(/"/g,'&quot;')}"> ${n}</label>`).join(''):'<span style="font-size:12.5px;color:var(--muted)">No hay otros técnicos para agregar.</span>';
+}
+function toggleAyudante(i){
+  const cb=document.querySelectorAll('#cambiarAyBox input[type=checkbox]')[i];if(!cb)return;
+  const n=cb.getAttribute('data-n');
+  window._aySel=(window._aySel||[]).filter(x=>x!==n);
+  if(cb.checked)window._aySel.push(n);
+}
+function confirmarCambiarTecnico(id){
+  const sel=document.getElementById('cambiarMechSel');
+  if(!sel||!sel.value){toast('⚠️ Elige un técnico');return;}
+  const v=veh(id);
+  const ay=(window._aySel||[]).filter(n=>n!==sel.value);
+  const antesAy=Array.isArray(v.mechsExtra)?v.mechsExtra:[];
+  const partes=[];
+  if(v.mech!==sel.value)partes.push('Técnico: '+(v.mech||'sin asignar')+' → '+sel.value);
+  if(antesAy.join('|')!==ay.join('|'))partes.push('Ayudantes: '+(ay.length?ay.join(', '):'ninguno'));
+  if(!partes.length){closeModal();toast('No hubo cambios');return;}
+  v.mech=sel.value;v.mechsExtra=ay;
+  v.advances.push({t:'Técnicos actualizados',m:'Administración · '+partes.join(' · '),type:'nota',ago:'ahora'});
+  persistNow();renderWeb();renderPhone();closeModal();
+  toast('✅ Técnicos actualizados'+(ay.length?' (+'+ay.length+' ayudante'+(ay.length>1?'s':'')+')':''));
 }
 function confirmarAsignarTecnico(id){
   const sel=document.getElementById('asignarMechSel');
