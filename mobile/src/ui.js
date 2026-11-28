@@ -1,7 +1,16 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, ScrollView, PanResponder, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, ScrollView, PanResponder, Image, KeyboardAvoidingView } from 'react-native';
 import Svg, { Path, G, Rect, Circle, Ellipse, Line } from 'react-native-svg';
 import { BotonTema } from './theme';
+
+/* Modal que sube su contenido cuando aparece el teclado (para que no tape lo que se escribe) */
+export function ModalKB({ children, ...props }) {
+  return (
+    <Modal {...props}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">{children}</KeyboardAvoidingView>
+    </Modal>
+  );
+}
 
 /* Acepta opciones como texto ('Toyota') o como objeto ({marca:'Toyota', modelos:[...]}) */
 export const etiqueta = (o) => (typeof o === 'string' ? o : (o && (o.marca || o.nombre || o.n || o.name)) || '');
@@ -45,7 +54,7 @@ export function Dropdown({ label, value, onChange, options, onAdd, placeholder, 
         <Text style={d.caret}>▾</Text>
       </TouchableOpacity>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <ModalKB visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={d.backdrop}>
           <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => { setOpen(false); setQ(''); setAgregando(false); }} />
           <View style={d.sheet}>
@@ -89,7 +98,7 @@ export function Dropdown({ label, value, onChange, options, onAdd, placeholder, 
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }
@@ -132,7 +141,7 @@ export function FirmaPad({ visible, titulo, onClose, onGuardar }) {
   const enCurso = actual.current.join(' ');
 
   return (
-    <Modal visible={!!visible} transparent animationType="slide" onRequestClose={onClose}>
+    <ModalKB visible={!!visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={d.backdrop}>
         <View style={d.firmaCard}>
           <View style={d.sheetHead}>
@@ -157,7 +166,7 @@ export function FirmaPad({ visible, titulo, onClose, onGuardar }) {
           </View>
         </View>
       </View>
-    </Modal>
+    </ModalKB>
   );
 }
 
@@ -331,7 +340,7 @@ export function Calendario({ visible, valor, onSelect, onClose, titulo }) {
   const elegir = (d) => { onSelect(d + '/' + (mes + 1) + '/' + anio); onClose(); };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <ModalKB visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={cal.wrap}>
         <View style={cal.card}>
           <Text style={cal.tit}>{titulo || 'Selecciona la fecha'}</Text>
@@ -358,7 +367,7 @@ export function Calendario({ visible, valor, onSelect, onClose, titulo }) {
           </View>
         </View>
       </View>
-    </Modal>
+    </ModalKB>
   );
 }
 const cal = StyleSheet.create({
@@ -401,7 +410,7 @@ export function BotonAjustes({ color = '#fff', onPress }) {
   );
 }
 
-export function AjustesModal({ visible, onClose }) {
+export function AjustesModal({ visible, onClose, onCerrarSesion }) {
   const [buscando, setBuscando] = useState(false);
   const [estado, setEstado] = useState(null); // {hay, msg, apk, version}
   const [bajando, setBajando] = useState(false);
@@ -467,7 +476,7 @@ export function AjustesModal({ visible, onClose }) {
     }
   };
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <ModalKB visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={aj.wrap}>
         <View style={aj.card}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -505,13 +514,21 @@ export function AjustesModal({ visible, onClose }) {
             </View>
           ) : null}
 
+          {onCerrarSesion ? (
+            <TouchableOpacity style={aj.cerrar} onPress={() => { onClose && onClose(); onCerrarSesion(); }}>
+              <Text style={aj.cerrarT}>🚪 Cerrar sesión</Text>
+            </TouchableOpacity>
+          ) : null}
+
           <Text style={aj.pie}>TallerOS — gestión de taller</Text>
         </View>
       </View>
-    </Modal>
+    </ModalKB>
   );
 }
 const aj = StyleSheet.create({
+  cerrar: { marginTop: 14, backgroundColor: '#fdecec', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  cerrarT: { color: '#b91c1c', fontWeight: '800', fontSize: 15 },
   btn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.12)' },
   wrap: { flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 },
   card: { backgroundColor: '#fff', borderRadius: 18, padding: 20 },

@@ -395,6 +395,32 @@ router.post('/cita-cotizar', async (req, res) => {
   res.json({ ok: true });
 });
 
+// POST /api/state/cotizacion-aprobar?taller=ID — el cliente aprueba (o rechaza) SU cotización.
+// No requiere permiso de escritura general: solo toca la cotización propia.
+router.post('/cotizacion-aprobar', async (req, res) => {
+  const tallerId = Number(req.query.taller);
+  if (!tallerId) return res.status(400).json({ error: 'Falta el taller' });
+  if (!(await puedeAcceder(req.user, tallerId, false))) return res.status(403).json({ error: 'Sin acceso' });
+  const { id, aprobada } = req.body || {};
+  const st = (await query('SELECT data FROM app_state WHERE taller_id=$1', [tallerId])).rows[0];
+  if (!st) return res.status(404).json({ error: 'Taller sin datos' });
+  let d = st.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
+  const nombre = String(req.user.nombre || '').trim().toLowerCase();
+  const cot = (d.cotizaciones || []).find((x) => String(x.id) === String(id));
+  if (!cot) return res.status(404).json({ error: 'Cotización no encontrada' });
+  if (req.user.rol === 'cliente' && String(cot.cliente || '').trim().toLowerCase() !== nombre) return res.status(403).json({ error: 'Esta cotización no es tuya' });
+  const estado = aprobada === false ? 'rechazada' : 'aprobada';
+  d.cotizaciones = (d.cotizaciones || []).map((x) => (String(x.id) === String(id)
+    ? { ...x, estado, aprobadoPor: 'cliente', fechaAprobacion: new Date().toLocaleDateString('es-VE') } : x));
+  d.notifs = [...(d.notifs || []), {
+    owner: '__taller__', veh: cot.vehiculo || '',
+    text: (estado === 'aprobada' ? '✓ ' : '✕ ') + (req.user.nombre || 'El cliente') + (estado === 'aprobada' ? ' APROBÓ' : ' RECHAZÓ') + ' la cotización' + (cot.num ? ' P-' + String(cot.num).padStart(6, '0') : ''),
+    time: 'ahora', read: false,
+  }];
+  await query('UPDATE app_state SET data=$2, updated_at=CURRENT_TIMESTAMP WHERE taller_id=$1', [tallerId, JSON.stringify(d)]);
+  res.json({ ok: true });
+});
+
 // POST /api/state/cita-responder?taller=ID — el cliente acepta o rechaza la cotización
 router.post('/cita-responder', async (req, res) => {
   const tallerId = Number(req.query.taller);

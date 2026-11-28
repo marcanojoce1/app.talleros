@@ -11,6 +11,8 @@ module.exports = function withGradleMemoria(config) {
     };
     poner('org.gradle.jvmargs', '-Xmx4096m -XX:MaxMetaspaceSize=1536m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8');
     poner('org.gradle.daemon', 'true');
+    poner('android.enableMinifyInReleaseBuilds', 'true');
+    poner('android.enableShrinkResourcesInReleaseBuilds', 'true');
     poner('kotlin.daemon.jvmargs', '-Xmx2048m -XX:MaxMetaspaceSize=1024m');
     return cfg;
   });

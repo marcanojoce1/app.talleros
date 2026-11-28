@@ -1,6 +1,7 @@
 import { useTema } from '../theme';
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, Alert, Modal, Linking } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking } from 'react-native';
+import { ModalKB } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api, saveSession, getApiUrl, guardarApiUrl, cargarApiUrl, despertarServidor, registrarNotificacionesPush } from '../api';
 
@@ -134,7 +135,7 @@ export default function LoginScreen({ navigation }) {
 
   return (
     <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
-    <KeyboardAvoidingView style={s.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.wrap, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View style={s.hero}>
         <View style={s.heroBadge}><Text style={s.heroBadgeT}>TALLEROS</Text></View>
         <Text style={s.heroTit}>{HERO[heroI].t}</Text>
@@ -203,7 +204,7 @@ export default function LoginScreen({ navigation }) {
         )}
       </View>
 
-      <Modal visible={!!cambioObl} transparent animationType="fade" onRequestClose={() => {}}>
+      <ModalKB visible={!!cambioObl} transparent animationType="fade" onRequestClose={() => {}}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.6)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 18, padding: 22 }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: '#16191d' }}>🔐 Cambia tu contraseña</Text>
@@ -226,9 +227,9 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={contactoOpen} transparent animationType="fade" onRequestClose={() => setContactoOpen(false)}>
+      <ModalKB visible={contactoOpen} transparent animationType="fade" onRequestClose={() => setContactoOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.6)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 20, padding: 26, alignItems: 'center' }}>
             <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
@@ -259,14 +260,14 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
-    </KeyboardAvoidingView>
+      </ModalKB>
+    </ScrollView>
     </LinearGradient>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: 'transparent', justifyContent: 'center', padding: 22 },
+  wrap: { backgroundColor: 'transparent', justifyContent: 'center', padding: 22 },
   brand: { alignItems: 'center', marginBottom: 26 },
   logo: { color: '#fff', fontSize: 34, fontWeight: '800' },
   sub: { color: '#9aa3ad', fontSize: 11, letterSpacing: 2, marginTop: 4 },

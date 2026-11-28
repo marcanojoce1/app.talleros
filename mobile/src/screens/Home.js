@@ -1,12 +1,12 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, RefreshControl, Alert, ScrollView, TextInput, Image, Modal, Linking, Share, ActivityIndicator, AppState } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, RefreshControl, Alert, ScrollView, TextInput, Image, Modal, Linking, Share, ActivityIndicator, AppState, BackHandler } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import { api, getState, getStateCache, putState, clearSession, getApiUrl, registrarNotificacionesPush } from '../api';
 import { compartirActaPDF, abrirEnNavegador, urlDocumento, subirMedia } from '../acta';
-import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calendario } from '../ui';
+import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calendario, ModalKB } from '../ui';
 import { useTema } from '../theme';
 
 // El cliente solo ve los avances aprobados: los que el técnico dejó pendientes de revisión no se muestran hasta que el administrador los notifique.
@@ -214,41 +214,50 @@ export default function HomeScreen({ navigation, route }) {
 
   const fondo = esTécnico ? '#f3f5f7' : '#eef3fb'; // el cliente ve un fondo azulado
   const primerNombre = String(me.nombre || '').split(' ')[0] || '';
+  const salirApp = () => {
+    Alert.alert('Salir de la aplicación', '¿Cerrar TallerOS? Tu sesión seguirá abierta.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Salir', style: 'destructive', onPress: () => { try { BackHandler.exitApp(); } catch (e) {} } },
+    ]);
+  };
   const Header = ({ titulo, sub }) => (
-    <View style={[s.top, !esTécnico && { backgroundColor: '#12203a' }]}>
-      <View style={{ flex: 1 }}>
+    <View style={[s.top, !esTécnico && { backgroundColor: '#12203a' }, { flexDirection: 'column' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={[s.kicker, !esTécnico && { color: '#8fa3c4' }]}>{esTécnico ? 'APP DEL TÉCNICO' : 'APP DEL CLIENTE'}</Text>
-        <Text style={s.hola}>Hola, {primerNombre || 'bienvenido'} 👋</Text>
-        <Text style={[s.h1, !esTécnico && { color: '#fff' }]}>{titulo}</Text>
-        {!!sub && <Text style={s.sub}>{sub}</Text>}
-      </View>
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        {!esTécnico && (
-          <>
-            <TouchableOpacity style={s.hbtn} onPress={abrirSOS} activeOpacity={0.85}>
-              <Text style={[s.hbtnT, { color: '#dc2626' }]}>SOS</Text>
+        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+          {route.params?.modoAdminOriginal ? (
+            <TouchableOpacity
+              onPress={() => navigation.replace('AdminHome', { me: route.params.modoAdminOriginal, talleres: talleresParam })}
+              style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: esTécnico ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.15)', alignItems: 'center', justifyContent: 'center' }}
+              accessibilityLabel="Volver a modo administrador"
+            >
+              <Text style={{ fontSize: 16 }}>🔄</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={s.hbtn} onPress={abrirCita} activeOpacity={0.85}>
-              <Text style={{ fontSize: 17 }}>📅</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={s.hbtn} onPress={() => setNotifOpen(true)}>
-              <Text style={{ fontSize: 17 }}>🔔</Text>
-              {sinLeer ? <View style={s.badge}><Text style={s.badgeT}>{sinLeer}</Text></View> : null}
-            </TouchableOpacity>
-          </>
-        )}
-        {route.params?.modoAdminOriginal ? (
-          <TouchableOpacity
-            onPress={() => navigation.replace('AdminHome', { me: route.params.modoAdminOriginal, talleres: talleresParam })}
-            style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: esTécnico ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.15)', alignItems: 'center', justifyContent: 'center' }}
-            accessibilityLabel="Volver a modo administrador"
-          >
-            <Text style={{ fontSize: 16 }}>🔄</Text>
+          ) : null}
+          <BotonAjustes color={esTécnico ? '#16191d' : '#fff'} onPress={() => setAjustesOpen(true)} />
+          <TouchableOpacity onPress={salirApp} accessibilityLabel="Salir de la aplicación"
+            style={{ height: 38, borderRadius: 19, paddingHorizontal: 12, backgroundColor: esTécnico ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.15)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontWeight: '800', fontSize: 12, color: esTécnico ? '#16191d' : '#fff' }}>⏻ Salir</Text>
           </TouchableOpacity>
-        ) : null}
-        <BotonAjustes color={esTécnico ? '#16191d' : '#fff'} onPress={() => setAjustesOpen(true)} />
-        <TouchableOpacity style={s.hbtn} onPress={salir}><Text style={s.hbtnT}>Salir</Text></TouchableOpacity>
+        </View>
       </View>
+      <Text style={[s.hola, { marginTop: 10 }]} numberOfLines={1} adjustsFontSizeToFit>Hola, {primerNombre || 'bienvenido'} 👋</Text>
+      <Text style={[s.h1, !esTécnico && { color: '#fff' }]}>{titulo}</Text>
+      {!!sub && <Text style={s.sub}>{sub}</Text>}
+      {!esTécnico && (
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+          <TouchableOpacity style={[s.hbtn, { flex: 1, flexDirection: 'row', gap: 6 }]} onPress={abrirSOS} activeOpacity={0.85}>
+            <Text style={[s.hbtnT, { color: '#dc2626' }]}>🆘 SOS</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[s.hbtn, { flex: 1, flexDirection: 'row', gap: 6 }]} onPress={abrirCita} activeOpacity={0.85}>
+            <Text style={s.hbtnT}>📅 Cita</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[s.hbtn, { flex: 1, flexDirection: 'row', gap: 6 }]} onPress={() => setNotifOpen(true)}>
+            <Text style={s.hbtnT}>🔔 Avisos</Text>
+            {sinLeer ? <View style={[s.badge, { position: 'relative', top: 0, right: 0 }]}><Text style={s.badgeT}>{sinLeer}</Text></View> : null}
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 
@@ -347,7 +356,7 @@ export default function HomeScreen({ navigation, route }) {
             )) : <Text style={s.muted}>No tienes trabajos asignados ahora mismo.</Text>}
           </ScrollView>
         )}
-        <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} />
+        <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} onCerrarSesion={salir} />
       </View>
     );
   }
@@ -453,10 +462,12 @@ export default function HomeScreen({ navigation, route }) {
     } catch (e) { Alert.alert('Error', (e && e.message) || 'No se pudo responder.'); }
   };
   const aprobarCotizacion = async (cot) => {
-    const arr = (data.cotizaciones || []).map((c) => (c.id === cot.id ? { ...c, estado: 'aprobada', aprobadoPor: 'cliente', fechaAprobacion: new Date().toLocaleDateString('es-VE') } : c));
-    await guardar({ ...data, cotizaciones: arr });
+    try {
+      await api('/api/state/cotizacion-aprobar?taller=' + taller.id, { method: 'POST', body: JSON.stringify({ id: cot.id, aprobada: true }) });
+    } catch (e) { Alert.alert('No se pudo aprobar', (e && e.message) || 'Revisa tu conexión e intenta de nuevo.'); return; }
     setCotizaVer(null);
     Alert.alert('¡Cotización aprobada! ✅', 'El taller ya puede proceder con el trabajo.');
+    cargar();
   };
   return (
     <View style={[s.wrap, { backgroundColor: fondo }]}>
@@ -616,18 +627,21 @@ export default function HomeScreen({ navigation, route }) {
                 </View>
               ) : null}
 
+              <TouchableOpacity style={s.actaBtn} onPress={() => compartirActaPDF(taller.id, v, 'acta')}>
+                <Text style={s.actaBtnT}>📄 Acta de recepción (PDF)</Text>
+              </TouchableOpacity>
               <TouchableOpacity
-                style={[s.actaBtn, v.status !== 'ent' && { opacity: 0.5 }]}
+                style={[s.actaBtn, { marginTop: 8, backgroundColor: v.status === 'ent' ? '#2563EB' : '#9aa3ad' }]}
                 onPress={() => {
                   if (v.status !== 'ent') {
-                    Alert.alert('Aún no disponible', v.status === 'term'
-                      ? 'El trabajo está listo. Podrás descargar el acta de conformidad una vez registrado el pago en el taller.'
-                      : 'Podrás descargar el acta de conformidad cuando el trabajo esté terminado y pagado. Mientras tanto puedes ver los avances del técnico.');
+                    Alert.alert('Acta completa aún no disponible', v.status === 'term'
+                      ? 'El trabajo está listo. Podrás ver el acta completa con los trabajos realizados una vez registrado el pago en el taller.'
+                      : 'Verás el acta completa con los trabajos realizados cuando el trabajo esté terminado y pagado. Mientras tanto puedes ver el acta de recepción y los avances del técnico.');
                     return;
                   }
                   compartirActaPDF(taller.id, v, 'trabajo');
                 }}>
-                <Text style={s.actaBtnT}>📄 {v.status !== 'ent' ? (v.status === 'term' ? 'Acta (pendiente de pago)' : 'Acta (al terminar y pagar)') : 'Descargar acta de conformidad (PDF)'}</Text>
+                <Text style={s.actaBtnT}>{v.status === 'ent' ? '📋 Acta completa con trabajos realizados (PDF)' : '🔒 Acta completa (disponible al pagar)'}</Text>
               </TouchableOpacity>
             </View>
           );
@@ -644,10 +658,10 @@ export default function HomeScreen({ navigation, route }) {
             <Text style={s.cardTxt}>{h.fecha} · {h.trabajo}</Text>
             <Text style={[s.cardTxt, { marginTop: 2 }]}>Total {cur} {(+h.total || 0).toLocaleString('es-VE')} · Pagado {cur} {(+h.pagado || 0).toLocaleString('es-VE')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
-              <TouchableOpacity onPress={() => abrirEnNavegador(taller.id, { id: h.vehId, model: h.veh }, 'trabajo')}>
-                <Text style={s.histLink}>👁 Ver acta y trabajo →</Text>
+              <TouchableOpacity onPress={() => abrirEnNavegador(taller.id, { id: h.vehId, model: h.veh }, +h.saldo > 0 ? 'acta' : 'trabajo')}>
+                <Text style={s.histLink}>{+h.saldo > 0 ? '👁 Ver acta de recepción →' : '👁 Ver acta y trabajo →'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => compartirActaPDF(taller.id, { id: h.vehId, model: h.veh }, 'trabajo')}>
+              <TouchableOpacity onPress={() => compartirActaPDF(taller.id, { id: h.vehId, model: h.veh }, +h.saldo > 0 ? 'acta' : 'trabajo')}>
                 <Text style={s.histLink}>📄 Compartir (PDF) →</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => {
@@ -668,7 +682,7 @@ export default function HomeScreen({ navigation, route }) {
 
       {/* Panel de notificaciones */}
       {/* ===== AUXILIO VIAL ===== */}
-      <Modal visible={citaOpen} transparent animationType="slide" onRequestClose={() => setCitaOpen(false)}>
+      <ModalKB visible={citaOpen} transparent animationType="slide" onRequestClose={() => setCitaOpen(false)}>
         <View style={s.modalWrap}>
           <View style={s.modalCard}>
             <View style={s.modalHead}>
@@ -739,9 +753,9 @@ export default function HomeScreen({ navigation, route }) {
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={!!citaVer} transparent animationType="slide" onRequestClose={() => setCitaVer(null)}>
+      <ModalKB visible={!!citaVer} transparent animationType="slide" onRequestClose={() => setCitaVer(null)}>
         <View style={s.modalWrap}>
           <View style={s.modalCard}>
             <View style={s.modalHead}>
@@ -777,9 +791,9 @@ export default function HomeScreen({ navigation, route }) {
             ) : null}
           </View>
         </View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={!!cotizaVer} transparent animationType="slide" onRequestClose={() => setCotizaVer(null)}>
+      <ModalKB visible={!!cotizaVer} transparent animationType="slide" onRequestClose={() => setCotizaVer(null)}>
         <View style={s.modalWrap}>
           <View style={s.modalCard}>
             <View style={s.modalHead}>
@@ -810,11 +824,11 @@ export default function HomeScreen({ navigation, route }) {
             ) : null}
           </View>
         </View>
-      </Modal>
+      </ModalKB>
 
-      <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} />
+      <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} onCerrarSesion={salir} />
 
-      <Modal visible={sosOpen} transparent animationType="slide" onRequestClose={() => setSosOpen(false)}>
+      <ModalKB visible={sosOpen} transparent animationType="slide" onRequestClose={() => setSosOpen(false)}>
         <View style={s.mantWrap}><View style={[s.mantCard, { maxHeight: '92%' }]}>
           <ScrollView>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -876,18 +890,18 @@ export default function HomeScreen({ navigation, route }) {
             <View style={{ height: 10 }} />
           </ScrollView>
         </View></View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={!!fotoAmpliada} transparent animationType="fade" onRequestClose={() => setFotoAmpliada(null)}>
+      <ModalKB visible={!!fotoAmpliada} transparent animationType="fade" onRequestClose={() => setFotoAmpliada(null)}>
         <TouchableOpacity style={s.fotoModalWrap} activeOpacity={1} onPress={() => setFotoAmpliada(null)}>
           {fotoAmpliada ? <Image source={{ uri: fotoAmpliada }} style={s.fotoModalImg} resizeMode="contain" /> : null}
           <Text style={s.fotoModalCerrar}>Toca para cerrar</Text>
         </TouchableOpacity>
-      </Modal>
+      </ModalKB>
 
       {/* El video se abre en el navegador del celular (evita depender de un reproductor dentro de la app) */}
 
-      <Modal visible={notifOpen} transparent animationType="slide" onRequestClose={() => setNotifOpen(false)}>
+      <ModalKB visible={notifOpen} transparent animationType="slide" onRequestClose={() => setNotifOpen(false)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <Text style={s.cardH}>Avisos del taller</Text>
@@ -906,7 +920,7 @@ export default function HomeScreen({ navigation, route }) {
           </ScrollView>
           {sinLeer ? <TouchableOpacity style={s.btn} onPress={() => { marcarLeidas(); setNotifOpen(false); }}><Text style={s.btnT}>Marcar como leídos</Text></TouchableOpacity> : null}
         </View></View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }
@@ -1227,7 +1241,7 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
 
           <TouchableOpacity style={[s.addAv, { marginTop: 16 }]} onPress={() => setAvanceModalOpen(true)}><Text style={s.addAvT}>＋ Añadir avance (foto, video o nota)</Text></TouchableOpacity>
 
-          <Modal visible={avanceModalOpen} transparent animationType="slide" onRequestClose={() => setAvanceModalOpen(false)}>
+          <ModalKB visible={avanceModalOpen} transparent animationType="slide" onRequestClose={() => setAvanceModalOpen(false)}>
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
               <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '88%' }}>
                 <ScrollView>
@@ -1294,7 +1308,7 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
                 </ScrollView>
               </View>
             </View>
-          </Modal>
+          </ModalKB>
 
           {!adicional ? (
             <TouchableOpacity style={s.adBtn} onPress={() => setAdicional(true)}>
@@ -1357,7 +1371,7 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
       )}
 
       {/* Formulario de próximo mantenimiento (al terminar el trabajo) */}
-      <Modal visible={mantOpen} transparent animationType="slide" onRequestClose={() => setMantOpen(false)}>
+      <ModalKB visible={mantOpen} transparent animationType="slide" onRequestClose={() => setMantOpen(false)}>
         <View style={s.mantWrap}><View style={s.mantCard}>
           <Text style={s.mantTit}>Próximo mantenimiento</Text>
           <Text style={s.mantSub}>El trabajo quedó terminado. Programa cuándo debe volver {v.model} ({v.plate}).</Text>
@@ -1388,7 +1402,7 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
             <Text style={s.mantSkip}>Omitir por ahora</Text>
           </TouchableOpacity>
         </View></View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }

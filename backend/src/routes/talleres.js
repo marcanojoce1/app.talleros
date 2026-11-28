@@ -10,7 +10,21 @@ const router = express.Router();
 // Cuando un administrador se marca como "Administrador y Técnico", también debe
 // aparecer en el módulo Técnicos del taller (para poder asignársele órdenes) — usa la
 // misma cuenta/clave del administrador, no crea un usuario aparte.
-async function sincronizarComoTecnico(tallerId, nombre, esMech) {
+
+// Ficha de técnico para un administrador marcado "Administrador y Técnico": misma forma que
+// los técnicos normales (sp, ini, c, base, rat, doc, tel…) para que la tarjeta no salga con undefined/NaN.
+function datosTecnicoAdmin(nombre, extra) {
+  const ini = String(nombre || '?').trim().split(/\s+/).slice(0, 2).map((w) => (w[0] || '').toUpperCase()).join('') || '?';
+  const tel = String(extra.telefono || '').trim();
+  const m = tel.match(/^(\+\d{1,4})\s*(.*)$/);
+  return {
+    n: nombre, ini, c: '#F5B700', sp: 'Administrador y Técnico', base: 0, rat: 5, activo: true, esAdmin: true,
+    doc: extra.documento || '', tel,
+    paisCod: m ? m[1] : '+58', telNum: m ? m[2] : tel,
+    usuario: extra.usuario || '',
+  };
+}
+async function sincronizarComoTecnico(tallerId, nombre, esMech, extra = {}) {
   console.log(`[dual-role] sincronizando taller=${tallerId} nombre="${nombre}" esMech=${esMech}`);
   const st = (await query('SELECT data FROM app_state WHERE taller_id=$1', [tallerId])).rows[0];
   let data = {}; if (st && st.data) { try { data = typeof st.data === 'string' ? JSON.parse(st.data) : st.data; } catch (e) { data = {}; } }
@@ -20,11 +34,16 @@ async function sincronizarComoTecnico(tallerId, nombre, esMech) {
   if (esMech) {
     if (idx === -1) {
       const nid = Math.max(0, ...data.mecanicos.map(m => m.id || 0)) + 1;
-      data.mecanicos.push({ id: nid, n: nombre, activo: true, esAdmin: true, esp: '', tel: '', doc: '' });
+      data.mecanicos.push({ id: nid, ...datosTecnicoAdmin(nombre, extra) });
       console.log(`[dual-role] agregado nuevo tecnico id=${nid} nombre="${nombre}"`);
     } else {
-      data.mecanicos[idx].activo = true;
-      data.mecanicos[idx].esAdmin = true;
+      const prev = data.mecanicos[idx];
+      const nuevo = datosTecnicoAdmin(nombre, extra);
+      // conserva lo que el administrador ya haya editado (especialidad, avatar, etc.) y completa lo que falte
+      data.mecanicos[idx] = { ...nuevo, ...prev, activo: true, esAdmin: true,
+        sp: prev.sp || nuevo.sp, ini: prev.ini || nuevo.ini, c: prev.c || nuevo.c, base: prev.base || 0, rat: prev.rat || 5,
+        doc: nuevo.doc || prev.doc || '', tel: nuevo.tel || prev.tel || '', paisCod: nuevo.paisCod || prev.paisCod, telNum: nuevo.telNum || prev.telNum,
+        usuario: nuevo.usuario || prev.usuario || '' };
       console.log(`[dual-role] tecnico ya existia, marcado activo/esAdmin`);
     }
   } else if (idx !== -1 && data.mecanicos[idx].esAdmin) {
@@ -193,8 +212,8 @@ router.post('/:id/admins', async (req, res) => {
   if (yaAsignado) return res.status(409).json({ error: 'Ese administrador ya está asignado a este taller' });
   await query('INSERT INTO taller_admins (taller_id, usuario_id) VALUES ($1,$2)', [tallerId, usuarioId]);
   try {
-    const u2 = (await query('SELECT nombre, es_mech FROM usuarios WHERE id=$1', [usuarioId])).rows[0];
-    if (u2) await sincronizarComoTecnico(tallerId, u2.nombre, !!u2.es_mech);
+    const u2 = (await query('SELECT nombre, es_mech, telefono, documento, usuario FROM usuarios WHERE id=$1', [usuarioId])).rows[0];
+    if (u2) await sincronizarComoTecnico(tallerId, u2.nombre, !!u2.es_mech, u2);
   } catch (e) { console.error('[dual-role] no se pudo sincronizar con Técnicos:', e.message); }
   res.status(201).json({ ok: true, usuario_id: usuarioId });
 });
@@ -314,8 +333,8 @@ router.put('/:id/admins/:uid', async (req, res) => {
     [req.params.uid, nombre || null, usuario || null, correo || null, telefono || null, documento || null, esMech ? 1 : 0, notificarAutomatico ? 1 : 0]);
   if (password) await query('UPDATE usuarios SET password=$2, must_change=1 WHERE id=$1', [req.params.uid, await hashPassword(password)]);
   try {
-    const u2 = (await query('SELECT nombre, es_mech FROM usuarios WHERE id=$1', [req.params.uid])).rows[0];
-    if (u2) await sincronizarComoTecnico(req.params.id, u2.nombre, !!u2.es_mech);
+    const u2 = (await query('SELECT nombre, es_mech, telefono, documento, usuario FROM usuarios WHERE id=$1', [req.params.uid])).rows[0];
+    if (u2) await sincronizarComoTecnico(req.params.id, u2.nombre, !!u2.es_mech, u2);
   } catch (e) { console.error('[dual-role] no se pudo sincronizar con Técnicos:', e.message); }
   res.json({ ok: true });
 });

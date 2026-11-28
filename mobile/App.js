@@ -1,6 +1,6 @@
 import './src/theme';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, View, Text, TouchableOpacity, KeyboardAvoidingView } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -39,7 +39,11 @@ class ErrorBoundary extends React.Component {
 function MargenInferior({ children }) {
   const insets = useSafeAreaInsets();
   const oscuro = useTema();
-  return <View style={{ flex: 1, paddingBottom: insets.bottom, backgroundColor: oscuro ? '#0E1627' : '#f3f4f6' }}>{children}</View>;
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: oscuro ? '#0E1627' : '#f3f4f6' }} behavior="padding">
+      <View style={{ flex: 1, paddingBottom: insets.bottom }}>{children}</View>
+    </KeyboardAvoidingView>
+  );
 }
 
 export default function App() {

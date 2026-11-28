@@ -4,7 +4,7 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Ale
 import * as ImagePicker from 'expo-image-picker';
 import { api, getState, getStateCache, putState, clearSession, getApiUrl, registrarNotificacionesPush } from '../api';
 import { compartirActaPDF, abrirEnNavegador, compartirCotizacionPDF, compartirResumenEsperaPDF } from '../acta';
-import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri } from '../ui';
+import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB } from '../ui';
 import { useTema } from '../theme';
 
 const STATUS = {
@@ -456,7 +456,7 @@ export default function AdminHomeScreen({ navigation, route }) {
         <BotonAjustes onPress={() => setAjustesOpen(true)} />
         <TouchableOpacity style={s.logout} onPress={salir}><Text style={{ color: '#fff', fontSize: 12 }}>Salir</Text></TouchableOpacity>
       </View>
-      <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} />
+      <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} onCerrarSesion={salir} />
     </View>
   );
 
@@ -619,7 +619,7 @@ export default function AdminHomeScreen({ navigation, route }) {
               );
             })}
           </ScrollView>
-          <Modal visible={resumenOpen} transparent animationType="slide" onRequestClose={() => setResumenOpen(false)}>
+          <ModalKB visible={resumenOpen} transparent animationType="slide" onRequestClose={() => setResumenOpen(false)}>
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
               <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 30, maxHeight: '80%' }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -653,7 +653,7 @@ export default function AdminHomeScreen({ navigation, route }) {
                 </ScrollView>
               </View>
             </View>
-          </Modal>
+          </ModalKB>
           </>
         );
       })()}
@@ -745,7 +745,7 @@ export default function AdminHomeScreen({ navigation, route }) {
       {modal && modal.tipo === 'avances' && <AvancesModal item={modal.item} close={() => setModal(null)} taller={taller} data={data} guardar={guardar} />}
       {modal && modal.tipo !== 'acta' && modal.tipo !== 'avances' && <FormModal modal={modal} close={() => setModal(null)} data={data} guardar={guardar} cur={cur} pickFoto={pickFoto} taller={taller} />}
 
-      <Modal visible={!!passPrompt} transparent animationType="fade" onRequestClose={() => setPassPrompt(null)}>
+      <ModalKB visible={!!passPrompt} transparent animationType="fade" onRequestClose={() => setPassPrompt(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 20 }}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: '#16191d', marginBottom: 6 }}>Compartir acceso</Text>
@@ -765,9 +765,9 @@ export default function AdminHomeScreen({ navigation, route }) {
             </View>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={!!asignarTecnicoOpen} transparent animationType="fade" onRequestClose={() => setAsignarTecnicoOpen(null)}>
+      <ModalKB visible={!!asignarTecnicoOpen} transparent animationType="fade" onRequestClose={() => setAsignarTecnicoOpen(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 20 }}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: '#16191d', marginBottom: 6 }}>{soloCambiarTec ? 'Técnicos de la orden' : 'Asignar técnico'}</Text>
@@ -842,7 +842,7 @@ export default function AdminHomeScreen({ navigation, route }) {
             </View>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }
@@ -1321,7 +1321,7 @@ function Recepcion({ data, guardar, onListo, editarItem, onEditarConsumido, tall
         </Pressable>
       </View>
 
-      <Modal visible={modalDano} transparent animationType="fade" onRequestClose={cancelarPin}>
+      <ModalKB visible={modalDano} transparent animationType="fade" onRequestClose={cancelarPin}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 18, padding: 20 }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: '#16191d', marginBottom: 2 }}>Detalle del daño</Text>
@@ -1357,7 +1357,7 @@ function Recepcion({ data, guardar, onListo, editarItem, onEditarConsumido, tall
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
       {(dmg[lado] || []).length ? (
         <View style={{ marginTop: 8 }}>
           <Text style={{ fontSize: 11, color: '#6b7480', marginBottom: 6 }}>Toca un número en el carro (o en la lista) para quitar ese daño:</Text>
@@ -1420,7 +1420,7 @@ function Recepcion({ data, guardar, onListo, editarItem, onEditarConsumido, tall
           </View>
         ) : null}
       </View>
-      <Modal visible={bateriaModalOpen} transparent animationType="slide" onRequestClose={() => setBateriaModalOpen(false)}>
+      <ModalKB visible={bateriaModalOpen} transparent animationType="slide" onRequestClose={() => setBateriaModalOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '85%' }}>
             <ScrollView>
@@ -1440,7 +1440,7 @@ function Recepcion({ data, guardar, onListo, editarItem, onEditarConsumido, tall
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
       <Text style={s.label}>Observaciones</Text>
       <TextInput style={[s.input, { minHeight: 80, textAlignVertical: 'top' }]} value={obs} onChangeText={setObs} multiline />
 
@@ -1640,7 +1640,7 @@ function AuxilioVial({ data, loading, recargar, taller }) {
           );
         }} />
 
-      <Modal visible={!!sel} transparent animationType="slide" onRequestClose={() => setSel(null)}>
+      <ModalKB visible={!!sel} transparent animationType="slide" onRequestClose={() => setSel(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           {sel ? (() => {
             const e = EST[sel.estado] || EST.abierto;
@@ -1705,7 +1705,7 @@ function AuxilioVial({ data, loading, recargar, taller }) {
             );
           })() : null}
         </View></View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }
@@ -1893,7 +1893,7 @@ function Cotizaciones({ data, guardar, cur, loading, recargar, taller, onNav }) 
         </View>
       ))}
 
-      <Modal visible={crear} transparent animationType="slide" onRequestClose={() => setCrear(false)}>
+      <ModalKB visible={crear} transparent animationType="slide" onRequestClose={() => setCrear(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 34, maxHeight: '92%' }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1977,7 +1977,7 @@ function Cotizaciones({ data, guardar, cur, loading, recargar, taller, onNav }) 
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      </ModalKB>
     </ScrollView>
   );
 }
@@ -2048,7 +2048,7 @@ function CitasProgramadas({ data, guardar, cur, loading, recargar, taller }) {
             <Text style={{ fontSize: 16 }}>🚫</Text>
             <Text style={{ color: '#7c3aed', fontWeight: '800' }}>Bloquear días no laborables{diasBloqueados.length ? ' (' + diasBloqueados.length + ')' : ''}</Text>
           </TouchableOpacity>
-          <Modal visible={verBloqueo} transparent animationType="slide" onRequestClose={() => setVerBloqueo(false)}>
+          <ModalKB visible={verBloqueo} transparent animationType="slide" onRequestClose={() => setVerBloqueo(false)}>
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
               <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 34 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -2060,7 +2060,7 @@ function CitasProgramadas({ data, guardar, cur, loading, recargar, taller }) {
                 <TouchableOpacity style={[s.btn, { marginTop: 14 }]} onPress={() => setVerBloqueo(false)}><Text style={s.btnT}>Listo</Text></TouchableOpacity>
               </View>
             </View>
-          </Modal>
+          </ModalKB>
         </View>
       }
       ListEmptyComponent={!loading && <Text style={s.muted}>Aún no hay citas solicitadas por los clientes.</Text>}
@@ -2089,7 +2089,7 @@ function CitasProgramadas({ data, guardar, cur, loading, recargar, taller }) {
               </TouchableOpacity>
             ) : null}
 
-            <Modal visible={cotizar && cotizar.id === c.id} transparent animationType="slide" onRequestClose={() => setCotizar(null)}>
+            <ModalKB visible={cotizar && cotizar.id === c.id} transparent animationType="slide" onRequestClose={() => setCotizar(null)}>
               <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
                 <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 34 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -2142,7 +2142,7 @@ function CitasProgramadas({ data, guardar, cur, loading, recargar, taller }) {
                   </ScrollView>
                 </View>
               </View>
-            </Modal>
+            </ModalKB>
           </View>
         );
       }}
@@ -2221,7 +2221,7 @@ function Mantenimientos({ data, guardar, cur, loading, recargar, taller }) {
           );
         }} />
 
-      <Modal visible={!!sel} transparent animationType="slide" onRequestClose={() => setSel(null)}>
+      <ModalKB visible={!!sel} transparent animationType="slide" onRequestClose={() => setSel(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           {sel ? (() => {
             const p = sel.proximoMant || {};
@@ -2270,7 +2270,7 @@ function Mantenimientos({ data, guardar, cur, loading, recargar, taller }) {
             );
           })() : null}
         </View></View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }
@@ -2400,7 +2400,7 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
             </View>
           </View>
         )} />
-      <Modal visible={h != null} transparent animationType="slide" onRequestClose={() => setSelIdx(null)}>
+      <ModalKB visible={h != null} transparent animationType="slide" onRequestClose={() => setSelIdx(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <Text style={s.h}>{h ? h.veh : ''}</Text><TouchableOpacity onPress={() => setSelIdx(null)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
@@ -2422,9 +2422,9 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
             </View>)}
           </ScrollView>)}
         </View></View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={!!honorarioDe} transparent animationType="slide" onRequestClose={() => setHonorarioDe(null)}>
+      <ModalKB visible={!!honorarioDe} transparent animationType="slide" onRequestClose={() => setHonorarioDe(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <Text style={s.h}>💵 Honorarios del técnico</Text>
@@ -2479,7 +2479,7 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
             );
           })()}
         </View></View>
-      </Modal>
+      </ModalKB>
     </View>
   );
 }
@@ -2512,7 +2512,7 @@ function AvancesModal({ item, close, taller, data, guardar }) {
     }
   };
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={close}>
+    <ModalKB visible transparent animationType="slide" onRequestClose={close}>
       <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <Text style={s.h}>Avances del técnico</Text>
@@ -2571,14 +2571,14 @@ function AvancesModal({ item, close, taller, data, guardar }) {
             <Text style={s.avBtnT}>🌐 Abrir informe en el navegador</Text>
           </TouchableOpacity>
       </View></View>
-      <Modal visible={!!foto} transparent animationType="fade" onRequestClose={() => setFoto(null)}>
+      <ModalKB visible={!!foto} transparent animationType="fade" onRequestClose={() => setFoto(null)}>
         <TouchableOpacity style={s.zoomWrap} activeOpacity={1} onPress={() => setFoto(null)}>
           {foto ? <Image source={{ uri: foto }} style={s.zoomImg} resizeMode="contain" /> : null}
           <Text style={{ color: '#fff', marginTop: 14 }}>Toca para cerrar</Text>
         </TouchableOpacity>
-      </Modal>
+      </ModalKB>
       {/* El video se abre en el navegador del celular (evita depender de un reproductor dentro de la app) */}
-    </Modal>
+    </ModalKB>
   );
 }
 
@@ -2586,7 +2586,7 @@ function Acta({ item, close }) {
   const r = (item && item.recepcion) || {};
   const sn = { leve: 'Leve', mod: 'Moderado', grave: 'Grave' };
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={close}>
+    <ModalKB visible transparent animationType="slide" onRequestClose={close}>
       <View style={s.modalWrap}><View style={s.modalCard}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <Text style={s.h}>Acta · {item.model}</Text><TouchableOpacity onPress={close}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
@@ -2607,7 +2607,7 @@ function Acta({ item, close }) {
         </ScrollView>
         <TouchableOpacity style={s.btn} onPress={close}><Text style={s.btnT}>Cerrar</Text></TouchableOpacity>
       </View></View>
-    </Modal>
+    </ModalKB>
   );
 }
 
@@ -2666,7 +2666,7 @@ function Talleres() {
         </View>
       ))}
 
-      <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
+      <ModalKB visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={s.h}>{editId ? 'Editar taller' : 'Crear taller'}</Text><TouchableOpacity onPress={() => setModalOpen(false)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
@@ -2729,7 +2729,7 @@ function Talleres() {
           </ScrollView>
           <TouchableOpacity style={s.btn} onPress={guardar}><Text style={s.btnT}>{editId ? 'Guardar cambios' : 'Crear taller'}</Text></TouchableOpacity>
         </View></View>
-      </Modal>
+      </ModalKB>
     </ScrollView>
   );
 }
@@ -2818,7 +2818,7 @@ function Usuarios({ esSuper, taller }) {
       ))}
       {!filtrados.length ? <Text style={[s.muted, { textAlign: 'center', marginTop: 20 }]}>Sin administradores{busqueda || filtroTaller ? ' que coincidan' : ''}.</Text> : null}
 
-      <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
+      <ModalKB visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={s.h}>{editId ? 'Editar administrador' : 'Nuevo administrador'}</Text><TouchableOpacity onPress={() => setModalOpen(false)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
@@ -2858,7 +2858,7 @@ function Usuarios({ esSuper, taller }) {
           </ScrollView>
           <TouchableOpacity style={s.btn} onPress={guardar}><Text style={s.btnT}>{editId ? 'Guardar cambios' : 'Crear administrador'}</Text></TouchableOpacity>
         </View></View>
-      </Modal>
+      </ModalKB>
     </ScrollView>
   );
 }
@@ -2881,23 +2881,23 @@ function Config({ data, guardar, taller, esSuper }) {
         </TouchableOpacity>
       ))}
 
-      <Modal visible={!!catalogoAbierto} transparent animationType="slide" onRequestClose={() => setCatalogoAbierto(null)}>
+      <ModalKB visible={!!catalogoAbierto} transparent animationType="slide" onRequestClose={() => setCatalogoAbierto(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={s.h}>{TITULOS[catalogoAbierto] || ''}</Text><TouchableOpacity onPress={() => setCatalogoAbierto(null)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
           </View>
           {catalogoAbierto ? <CatalogoModalContenido tipo={catalogoAbierto} data={data} guardar={guardar} onDone={() => setCatalogoAbierto(null)} /> : null}
         </View></View>
-      </Modal>
+      </ModalKB>
 
-      <Modal visible={editTallerOpen} transparent animationType="slide" onRequestClose={() => setEditTallerOpen(false)}>
+      <ModalKB visible={editTallerOpen} transparent animationType="slide" onRequestClose={() => setEditTallerOpen(false)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={s.h}>Editar Taller</Text><TouchableOpacity onPress={() => setEditTallerOpen(false)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
           </View>
           {editTallerOpen ? <EditarTallerContenido taller={taller} esSuper={esSuper} onDone={() => setEditTallerOpen(false)} /> : null}
         </View></View>
-      </Modal>
+      </ModalKB>
     </ScrollView>
   );
 }
@@ -3117,7 +3117,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
   const titulos = { cliente: item ? 'Editar cliente' : 'Nuevo cliente', vehiculo: item ? 'Editar vehículo' : 'Nuevo vehículo', mecanico: item ? 'Editar técnico' : 'Nuevo técnico', pago: 'Pago del servicio' };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={close}>
+    <ModalKB visible transparent animationType="slide" onRequestClose={close}>
       <View style={s.modalWrap}>
         <View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -3223,7 +3223,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
           <TouchableOpacity style={s.btn} onPress={tipo === 'pago' ? confirmarPago : guardarEntidad}><Text style={s.btnT}>{tipo === 'pago' ? 'Registrar pago y finalizar' : 'Guardar'}</Text></TouchableOpacity>
         </View>
       </View>
-    </Modal>
+    </ModalKB>
   );
 }
 
