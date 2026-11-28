@@ -236,6 +236,19 @@ export default function AdminHomeScreen({ navigation, route }) {
     } finally { g.n--; }
   }, [taller]);
 
+  const eliminarItem = (tipo, item) => {
+    const col = tipo === 'cliente' ? 'clients' : 'mecanicos';
+    Alert.alert('Eliminar ' + (tipo === 'cliente' ? 'cliente' : 'técnico'), '¿Eliminar definitivamente a ' + item.n + (item.usuario ? ' y su acceso a la app' : '') + '? Esta acción no se puede deshacer.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: async () => {
+        try {
+          await api('/api/state/eliminar-item?taller=' + taller.id, { method: 'POST', body: JSON.stringify({ coleccion: col, id: item.id }) });
+          setData((d0) => ({ ...d0, [col]: (d0[col] || []).filter((x) => x.id !== item.id) }));
+          recargarManual && recargarManual();
+        } catch (e) { Alert.alert('No se pudo eliminar', (e && e.message) || 'Intenta de nuevo.'); }
+      } },
+    ]);
+  };
   const toggleActivo = (tipo, item) => {
     const activar = item.activo === false;
     const arrKey = tipo === 'cliente' ? 'clients' : 'mecanicos';
@@ -287,6 +300,7 @@ export default function AdminHomeScreen({ navigation, route }) {
 
   const salir = async () => { await clearSession(); navigation.reset({ index: 0, routes: [{ name: 'Login' }] }); };
   const [ajustesOpen, setAjustesOpen] = useState(false);
+  const [menuItem, setMenuItem] = useState(null);
   // El botón 🔄 (modo técnico) solo se muestra si el usuario está marcado como "Administrador y Técnico".
   const [esMechOk, setEsMechOk] = useState(!!(me && me.esMech));
   useEffect(() => {
@@ -456,6 +470,28 @@ export default function AdminHomeScreen({ navigation, route }) {
         <BotonAjustes onPress={() => setAjustesOpen(true)} />
         <TouchableOpacity style={s.logout} onPress={salir}><Text style={{ color: '#fff', fontSize: 12 }}>Salir</Text></TouchableOpacity>
       </View>
+      <ModalKB visible={!!menuItem} transparent animationType="fade" onRequestClose={() => setMenuItem(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#fff', borderRadius: 18, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#16191d' }}>{menuItem ? menuItem.titulo : ''}</Text>
+                <Text style={{ fontSize: 13, color: '#6b7480', marginTop: 3 }}>{menuItem ? menuItem.sub : ''}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setMenuItem(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={{ fontSize: 24, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+            </View>
+            {(menuItem ? menuItem.opciones : []).map((o, i) => (
+              <TouchableOpacity key={i} style={{ marginTop: 10, paddingVertical: 13, borderRadius: 12, alignItems: 'center', backgroundColor: o.style === 'destructive' ? '#fdecec' : '#f3f5f7' }}
+                onPress={() => { const f = o.onPress; setMenuItem(null); f && setTimeout(f, 150); }}>
+                <Text style={{ fontWeight: '800', fontSize: 14.5, color: o.style === 'destructive' ? '#b91c1c' : '#16191d' }}>{o.text}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={{ marginTop: 12, paddingVertical: 12, alignItems: 'center' }} onPress={() => setMenuItem(null)}>
+              <Text style={{ fontWeight: '700', color: '#6b7480', fontSize: 14 }}>Cerrar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ModalKB>
       <AjustesModal visible={ajustesOpen} onClose={() => setAjustesOpen(false)} onCerrarSesion={salir} />
     </View>
   );
@@ -673,8 +709,8 @@ export default function AdminHomeScreen({ navigation, route }) {
               ];
               if (item.usuario) opciones.push({ text: '💬 Compartir acceso', onPress: () => asegurarClaveYCompartir(item, 'cliente', 'cliente') });
               opciones.push({ text: item.activo === false ? 'Activar' : 'Inactivar', style: item.activo === false ? 'default' : 'destructive', onPress: () => toggleActivo('cliente', item) });
-              opciones.push({ text: 'Cancelar', style: 'cancel' });
-              Alert.alert(item.n, item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones);
+              if (esSuper) opciones.push({ text: '🗑 Eliminar', style: 'destructive', onPress: () => eliminarItem('cliente', item) });
+              setMenuItem({ titulo: item.n, sub: item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones });
             }}>
               <Text style={s.veh}>{item.n} {item.activo === false ? '· inactivo' : ''}</Text>
               <Text style={s.muted}>{item.tipoDoc || 'Cédula'} {item.doc || '—'} · {item.tel || ''}</Text>
@@ -702,8 +738,8 @@ export default function AdminHomeScreen({ navigation, route }) {
               ];
               if (item.usuario) opciones.push({ text: '💬 Compartir acceso', onPress: () => asegurarClaveYCompartir(item, 'mecanico', 'técnico') });
               opciones.push({ text: item.activo === false ? 'Activar' : 'Inactivar', style: item.activo === false ? 'default' : 'destructive', onPress: () => toggleActivo('mecanico', item) });
-              opciones.push({ text: 'Cancelar', style: 'cancel' });
-              Alert.alert(item.n, item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones);
+              if (esSuper) opciones.push({ text: '🗑 Eliminar', style: 'destructive', onPress: () => eliminarItem('mecanico', item) });
+              setMenuItem({ titulo: item.n, sub: item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones });
             }}>
               <Text style={s.veh}>{item.n} {item.activo === false ? '· inactivo' : ''}</Text>
               <Text style={s.muted}>{item.sp || 'General'}{item.usuario ? ' · acceso: ' + item.usuario : ' · sin acceso'}</Text>

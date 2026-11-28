@@ -478,6 +478,28 @@ router.post('/cita-responder', async (req, res) => {
   res.json({ ok: true });
 });
 
+// POST /api/state/eliminar-item?taller=ID — SOLO superadmin: elimina definitivamente un cliente o técnico
+// (y su cuenta de acceso). Body: { coleccion: 'clients'|'mecanicos', id }
+router.post('/eliminar-item', async (req, res) => {
+  if (req.user.rol !== 'superadmin') return res.status(403).json({ error: 'Solo el Super Administrador puede eliminar' });
+  const tallerId = Number(req.query.taller);
+  if (!tallerId) return res.status(400).json({ error: 'Falta el taller' });
+  const { coleccion, id } = req.body || {};
+  if (!['clients', 'mecanicos'].includes(coleccion)) return res.status(400).json({ error: 'Colección no válida' });
+  const st = (await query('SELECT data FROM app_state WHERE taller_id=$1', [tallerId])).rows[0];
+  if (!st) return res.status(404).json({ error: 'Taller sin datos' });
+  let d = st.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
+  const item = (d[coleccion] || []).find((x) => String(x.id) === String(id));
+  if (!item) return res.status(404).json({ error: 'No encontrado' });
+  if (item.esAdmin) return res.status(400).json({ error: 'Es un administrador: quítalo desde Usuarios y accesos.' });
+  d[coleccion] = (d[coleccion] || []).filter((x) => String(x.id) !== String(id));
+  if (item.usuario) {
+    try { await query("DELETE FROM usuarios WHERE taller_id=$1 AND LOWER(usuario)=LOWER($2) AND rol IN ('cliente','mecanico')", [tallerId, item.usuario]); } catch (e) { console.error('[eliminar-item]', e.message); }
+  }
+  await query('UPDATE app_state SET data=$2, updated_at=CURRENT_TIMESTAMP WHERE taller_id=$1', [tallerId, JSON.stringify(d)]);
+  res.json({ ok: true });
+});
+
 // DELETE /api/state?taller=ID  (reiniciar ese taller)
 router.delete('/', async (req, res) => {
   const tallerId = Number(req.query.taller);
