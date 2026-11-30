@@ -123,7 +123,17 @@ function fusionarVehiculo(actualV, entranteV) {
       const yaEsta = base.some((b) => (a && a.id != null && b && b.id != null) ? a.id === b.id : (a && b && a.t === b.t && a.m === b.m && a.type === b.type && (a.ago || '') === (b.ago || '')));
       if (!yaEsta) base.push(a);
     });
+    // Ediciones: si el mismo avance existe en ambos lados, gana el que se editó más tarde (editadoAt)
+    otro.forEach((a) => {
+      if (!a || a.id == null) return;
+      const k = base.findIndex((b) => b && b.id === a.id);
+      if (k >= 0 && (a.editadoAt || 0) > (base[k].editadoAt || 0)) base[k] = a;
+    });
     merged.advances = base;
+  }
+  // El porcentaje de avance lo decide el cambio más reciente (progressAt), no quien guarde último con datos viejos.
+  if ((actualV.progressAt || 0) > (entranteV.progressAt || 0)) {
+    merged.progress = actualV.progress; merged.progressAt = actualV.progressAt;
   }
   return merged;
 }

@@ -7,6 +7,7 @@ import { compartirActaPDF, abrirEnNavegador, compartirCotizacionPDF, compartirRe
 import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB } from '../ui';
 import { useTema } from '../theme';
 import { TrabajoCard } from './Home';
+import { HistorialVehiculo } from '../historial';
 
 const STATUS = {
   espera: { l: 'En espera', c: '#64748B' }, rep: { l: 'En reparación', c: '#D97706' },
@@ -188,8 +189,8 @@ export default function AdminHomeScreen({ navigation, route }) {
   const guardado = useRef({ n: 0, ver: 0, fallo: false });
   useEffect(() => { dataRef.current = data; }, [data]);
 
-  const recargar = useCallback(async () => {
-    if (!taller) return; setLoading(true);
+  const recargar = useCallback(async (silencioso) => {
+    if (!taller) return; if (silencioso !== true) setLoading(true);
     try {
       const g = guardado.current;
       // Si un cambio anterior no llegó al servidor, se reenvía primero
@@ -201,6 +202,7 @@ export default function AdminHomeScreen({ navigation, route }) {
       setData(d || {});
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }, [taller]);
+  useEffect(() => { if (!taller) return undefined; const id = setInterval(() => { if (AppState.currentState === 'active') recargar(true); }, 20000); return () => clearInterval(id); }, [taller, recargar]);
   const recargarManual = useCallback(async () => { setRefrescando(true); try { await recargar(); } finally { setRefrescando(false); } }, [recargar]);
 
   // Al volver de segundo plano (el usuario minimizó la app un rato y regresó), el servidor
@@ -2364,7 +2366,7 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
     return a * 10000 + m * 100 + d;
   };
   const hist = histTodo.filter((x) => {
-    const campos = [x.veh, x.placa, x.cliente, x.mech, x.trabajo, x.fecha, x.doc, x.tel];
+    const campos = [x.veh, x.placa, x.cliente, x.mech, (x.mechsExtra || []).join(' '), x.trabajo, x.fecha, x.doc, x.tel, x.numOrden ? 'OS' + String(x.numOrden).padStart(4, '0') + ' ' + x.numOrden : '', x.cierre, (x.materiales || []).map((m) => m.nombre).join(' '), x.recepcion && x.recepcion.motivo, x.recepcion && x.recepcion.trabajo, x.recepcion && x.recepcion.obs];
     const t = norm(campos.filter(Boolean).join(' '));
     const pasaTexto = !qHist.trim() || norm(qHist).split(/\s+/).filter(Boolean).every((w) => t.includes(w));
     const f = aNum(x.fecha);
@@ -2372,7 +2374,7 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
     const pasaHasta = !hasta.trim() || (f && f <= aNum(hasta));
     return pasaTexto && pasaDesde && pasaHasta;
   });
-  const [selIdx, setSelIdx] = useState(null);
+  const [selIdx, setSelIdx] = useState(null); // id del trabajo (history.id) cuyo detalle de pagos se ve
   const [vehHist, setVehHist] = useState(null); // placa cuyo historial completo se está viendo
   const nPlaca = (p) => String(p || '').replace(/[\s-]/g, '').toUpperCase();
   const trabajosDe = (placa) => histTodo.filter((x) => nPlaca(x.placa) === nPlaca(placa) && nPlaca(placa));
@@ -2395,12 +2397,14 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
     setHonorarioDe(null); setHonMonto('');
     Alert.alert('Honorario registrado ✓', 'Se pagó ' + cur + ' ' + monto.toLocaleString('es-VE') + ' a ' + (honorarioDe.mech || 'el técnico') + ' (' + pct + '% de lo cobrado). El técnico lo verá en su app.');
   };
-  const h = selIdx != null ? hist[selIdx] : null;
+  const grupos = []; const vistos = {};
+  hist.forEach((x) => { const k = nPlaca(x.placa) || ('id' + x.id); if (vistos[k] != null) return; vistos[k] = grupos.length; grupos.push(x); });
+  const h = selIdx != null ? (histTodo.find((x) => x.id === selIdx) || null) : null;
   const registrarCuota = () => {
     const monto = +ab.monto; if (!monto) { Alert.alert('Falta', 'Monto de la cuota.'); return; }
     const now = new Date();
-    const nh = hist.map((x, i) => {
-      if (i !== selIdx) return x;
+    const nh = histTodo.map((x) => {
+      if (x.id !== selIdx) return x;
       const pagos = [...(x.pagos || []), { n: (x.pagos || []).length + 1, monto, codigo: ab.codigo, fecha: now.toISOString().slice(0, 10), fechaISO: now.toISOString().slice(0, 10), foto: ab.foto }];
       const pagado = (+x.pagado || 0) + monto; const saldo = Math.max(0, (+x.total || x.costo || 0) - pagado);
       return { ...x, pagos, pagado, saldo, cuotasPagadas: (+x.cuotasPagadas || 0) + 1, proximoPago: saldo > 0 ? ab.prox : '' };
@@ -2416,12 +2420,12 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
   };
   return (
     <View style={{ flex: 1 }}>
-      <FlatList data={hist} keyExtractor={(x, i) => String(x.id || i)} contentContainerStyle={{ padding: 14 }}
+      <FlatList data={grupos} keyExtractor={(x, i) => String(x.id || i)} contentContainerStyle={{ padding: 14 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={recargar} />}
         ListHeaderComponent={
           <View style={{ marginBottom: 12 }}>
             <TextInput style={s.input} value={qHist} onChangeText={setQHist}
-              placeholder="Buscar por placa, cliente, técnico, trabajo…" />
+              placeholder="Buscar por placa, cliente, técnico, trabajo, modelo, marca…" />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
               <TouchableOpacity style={[s.input, { flex: 1, justifyContent: 'center' }]} onPress={() => abrirCal('desde')}>
                 <Text style={{ color: desde ? '#16191d' : '#9aa3ad', fontSize: 14 }}>{desde ? '📅 ' + desde : '📅 Desde'}</Text>
@@ -2436,7 +2440,7 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
               onClose={() => setCalCual(null)} />
             {(qHist || desde || hasta) ? (
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                <Text style={s.muted}>{hist.length} de {histTodo.length} trabajo(s)</Text>
+                <Text style={s.muted}>{grupos.length} vehículo(s) · {hist.length} de {histTodo.length} trabajo(s)</Text>
                 <TouchableOpacity onPress={() => { setQHist(''); setDesde(''); setHasta(''); }}>
                   <Text style={[s.link, { marginTop: 0 }]}>Limpiar filtros</Text>
                 </TouchableOpacity>
@@ -2445,36 +2449,23 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
           </View>
         }
         ListEmptyComponent={!loading && <Text style={s.muted}>{(qHist || desde || hasta) ? 'Ningún trabajo coincide con la búsqueda.' : 'Aún no hay trabajos realizados.'}</Text>}
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => {
+          const n = trabajosDe(item.placa).length;
+          return (
           <View style={s.card}>
-            <TouchableOpacity onPress={() => setSelIdx(index)}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <TouchableOpacity onPress={() => setVehHist(item.placa)} activeOpacity={0.75}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Text style={s.veh}>{item.veh}</Text>
-                <Text style={[s.pill, +item.saldo > 0 ? { backgroundColor: '#D9770622', color: '#D97706' } : { backgroundColor: '#16A34A22', color: '#16A34A' }]}>{+item.saldo > 0 ? 'Debe ' + cur + ' ' + (+item.saldo).toLocaleString('es-VE') : 'Pagado'}</Text>
+                <Text style={[s.pill, { backgroundColor: '#5B3FC422', color: '#5B3FC4' }]}>{n} {n === 1 ? 'visita' : 'visitas'}</Text>
               </View>
-              <Text style={s.muted}>{item.fecha} · {item.cliente} · {item.trabajo}</Text>
-              <Text style={s.muted}>Total {cur} {(+item.total || 0).toLocaleString('es-VE')} · Pagado {cur} {(+item.pagado || 0).toLocaleString('es-VE')}</Text>
+              <View style={{ alignSelf: 'flex-start', backgroundColor: '#16191d', borderRadius: 7, paddingVertical: 3, paddingHorizontal: 9, marginTop: 5 }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 11, letterSpacing: 1 }}>{item.placa}</Text></View>
+              <Text style={s.muted}>Última visita: {item.fecha} · {item.cliente}</Text>
+              <Text style={s.muted}>{item.trabajo}</Text>
+              <Text style={{ color: '#2563EB', fontWeight: '700', fontSize: 12.5, marginTop: 8 }}>Toca para ver el historial del vehículo ›</Text>
             </TouchableOpacity>
-            <View style={s.ordBtnsWrap}>
-              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} activeOpacity={0.7} onPress={() => taller && item.vehId && abrirEnNavegador(taller.id, { id: item.vehId, model: item.veh, histId: item.id }, 'trabajo')}>
-                <Text style={s.ordBtnIc}>👁️</Text>
-                <Text style={[s.ordBtnT, { color: '#1D4ED8' }]}>Ver trabajo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#E8F6EC', borderColor: '#B5E0C2' }]} activeOpacity={0.7} onPress={() => compartir(item)}>
-                <Text style={s.ordBtnIc}>📤</Text>
-                <Text style={[s.ordBtnT, { color: '#0F6E56' }]}>Compartir PDF</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#F1ECFF', borderColor: '#C9B8FA' }]} activeOpacity={0.7} onPress={() => setVehHist(item.placa)}>
-                <Text style={s.ordBtnIc}>🚗</Text>
-                <Text style={[s.ordBtnT, { color: '#5B3FC4' }]}>Historial del vehículo ({trabajosDe(item.placa).length})</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} activeOpacity={0.7} onPress={() => setHonorarioDe(item)}>
-                <Text style={s.ordBtnIc}>💵</Text>
-                <Text style={[s.ordBtnT, { color: '#8a6200' }]}>Honorarios{item.honorario ? ' ✓' : ''}</Text>
-              </TouchableOpacity>
-            </View>
           </View>
-        )} />
+          );
+        }} />
       <ModalKB visible={h != null} transparent animationType="slide" onRequestClose={() => setSelIdx(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -2502,39 +2493,13 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
         </View></View>
       </ModalKB>
 
-      <ModalKB visible={!!vehHist} transparent animationType="slide" onRequestClose={() => setVehHist(null)}>
-        <View style={s.modalWrap}><View style={s.modalCard}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <Text style={s.h}>🚗 Historial del vehículo</Text>
-            <TouchableOpacity onPress={() => setVehHist(null)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+      <HistorialVehiculo visible={!!vehHist} onClose={() => setVehHist(null)} placa={vehHist} history={histTodo} vehicles={data.vehicles || []} tallerId={taller && taller.id} cur={cur}
+        renderExtra={(x, cerrar) => (x._tipo === 'hist' ? (
+          <View>
+            <TouchableOpacity style={[s.btn, { backgroundColor: '#FFF6D6', marginTop: 10 }]} onPress={() => { cerrar(); setHonorarioDe(x); }}><Text style={[s.btnT, { color: '#8a6200' }]}>💵 Honorarios{x.honorario ? ' ✓' : ''}</Text></TouchableOpacity>
+            <TouchableOpacity style={[s.btn, { backgroundColor: '#EEF4FF', marginTop: 10 }]} onPress={() => { cerrar(); setSelIdx(x.id); }}><Text style={[s.btnT, { color: '#1D4ED8' }]}>💳 Pagos y cuotas</Text></TouchableOpacity>
           </View>
-          {vehHist ? (() => {
-            const lista = trabajosDe(vehHist);
-            const primero = lista[0] || {};
-            return (
-              <ScrollView style={{ maxHeight: 500 }}>
-                <Text style={s.muted}>{primero.veh} · {vehHist} · {lista.length} trabajo(s) realizados</Text>
-                {lista.map((x, i) => (
-                  <View key={x.id || i} style={{ borderWidth: 1, borderColor: '#e7e9ec', borderRadius: 12, padding: 12, marginTop: 10, backgroundColor: '#fff' }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontWeight: '800', fontSize: 13.5 }}>📅 {x.fecha}{x.numOrden ? ' · OS' + String(x.numOrden).padStart(4, '0') : ''}</Text>
-                      <Text style={{ fontWeight: '700', fontSize: 13 }}>{cur} {(+x.total || 0).toLocaleString('es-VE')}</Text>
-                    </View>
-                    <Text style={{ fontSize: 13, marginTop: 4 }}>🔧 {x.trabajo}</Text>
-                    <Text style={s.muted}>Técnico: {x.mech || '—'}{(x.mechsExtra || []).length ? ' + ' + x.mechsExtra.join(', ') : ''} · Cliente: {x.cliente}</Text>
-                    {(x.materiales || []).length ? <Text style={s.muted}>🔩 {x.materiales.map((m) => m.nombre).join(', ')}</Text> : null}
-                    <Text style={s.muted}>{(x.advances || []).length} avance(s) registrados</Text>
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                      <TouchableOpacity style={[s.act, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} onPress={() => taller && x.vehId && abrirEnNavegador(taller.id, { id: x.vehId, model: x.veh, histId: x.id }, 'trabajo')}><Text style={[s.actT, { color: '#1D4ED8' }]}>👁 Ver trabajo</Text></TouchableOpacity>
-                      <TouchableOpacity style={[s.act, { backgroundColor: '#E8F6EC', borderColor: '#B5E0C2' }]} onPress={() => compartir(x)}><Text style={[s.actT, { color: '#0F6E56' }]}>📤 PDF</Text></TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-              </ScrollView>
-            );
-          })() : null}
-        </View></View>
-      </ModalKB>
+        ) : null)} />
 
       <ModalKB visible={!!honorarioDe} transparent animationType="slide" onRequestClose={() => setHonorarioDe(null)}>
         <View style={s.modalWrap}><View style={s.modalCard}>

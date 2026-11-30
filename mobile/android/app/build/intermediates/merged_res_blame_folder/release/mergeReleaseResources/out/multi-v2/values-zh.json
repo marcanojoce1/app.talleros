@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.talleros.app-mergeReleaseResources-57:/values-zh/values-zh.xml",
+            "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-zh/values-zh.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\b7b1526c989827fc7a44934e4147b397\\transformed\\android-image-cropper-4.6.0\\res\\values-zh\\values-zh.xml",

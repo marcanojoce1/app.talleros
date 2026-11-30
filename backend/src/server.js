@@ -81,7 +81,10 @@ const pick = (a, b) => (fs.existsSync(a) ? a : b);
 // Una sola copia de la plataforma web (antes había una copia duplicada en
 // backend/web-admin que causaba que los cambios "no se vieran" si solo se
 // actualizaba la de la raíz — ahora hay una sola fuente real).
-app.use('/', express.static(path.join(__dirname, '..', '..', 'web-admin')));
+app.use('/', express.static(path.join(__dirname, '..', '..', 'web-admin'), {
+  etag: false, lastModified: false,
+  setHeaders: (res, f) => { if (/\.html?$/i.test(f)) res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate'); },
+}));
 app.use('/app', express.static(pick(path.join(__dirname, '..', 'apps'), path.join(__dirname, '..', '..', 'apps'))));
 
 app.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: err.message || 'Error interno' }); });

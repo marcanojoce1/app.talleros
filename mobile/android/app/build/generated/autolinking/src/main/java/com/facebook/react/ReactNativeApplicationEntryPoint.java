@@ -27,11 +27,11 @@ public class ReactNativeApplicationEntryPoint {
       throw new RuntimeException(error);
     }
     
-    if (com.talleros.app.BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
+    if (com.talleros.app.prueba.BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
       DefaultNewArchitectureEntryPoint.load();
     }
     
-    if (com.talleros.app.BuildConfig.IS_EDGE_TO_EDGE_ENABLED) {
+    if (com.talleros.app.prueba.BuildConfig.IS_EDGE_TO_EDGE_ENABLED) {
       WindowUtilKt.setEdgeToEdgeFeatureFlagOn();
     }
   }

@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.talleros.app-mergeReleaseResources-57:/values-pa/values-pa.xml",
+            "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-pa/values-pa.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\19c4a7e5db7750419bcfd64d0a0fbd96\\transformed\\appcompat-1.7.0\\res\\values-pa\\values-pa.xml",

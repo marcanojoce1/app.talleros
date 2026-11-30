@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.talleros.app-mergeReleaseResources-57:/values-night-v8/values-night-v8.xml",
+            "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-night-v8/values-night-v8.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\a02c9b8191080e3ea1c2131dd6f95957\\transformed\\expo.modules.imagepicker-17.0.11\\res\\values-night-v8\\values-night-v8.xml",

@@ -107,7 +107,10 @@ export async function getStateCache(tallerId) {
   } catch (e) { return null; }
 }
 export async function putState(tallerId, data) {
-  return api('/api/state?taller=' + tallerId, { method: 'PUT', body: JSON.stringify({ data }) });
+  const r = await api('/api/state?taller=' + tallerId, { method: 'PUT', body: JSON.stringify({ data }) });
+  // La copia local debe quedar igual a lo recién guardado (si no, la app mostraba la copia vieja y "regresaba" los cambios).
+  try { await AsyncStorage.setItem('t_cache_' + tallerId, JSON.stringify(data)); } catch (e) {}
+  return r;
 }
 
 // Devuelve el token actual (para descargas autenticadas como el acta PDF)

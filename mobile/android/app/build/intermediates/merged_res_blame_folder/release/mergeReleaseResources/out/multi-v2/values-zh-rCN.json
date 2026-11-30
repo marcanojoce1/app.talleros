@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.talleros.app-mergeReleaseResources-57:/values-zh-rCN/values-zh-rCN.xml",
+            "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-zh-rCN/values-zh-rCN.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\936579c3029b54563f9582c4efedaea8\\transformed\\core-1.13.1\\res\\values-zh-rCN\\values-zh-rCN.xml",

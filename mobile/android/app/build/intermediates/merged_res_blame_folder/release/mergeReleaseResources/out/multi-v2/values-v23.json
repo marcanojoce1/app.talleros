@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.talleros.app-mergeReleaseResources-57:/values-v23/values-v23.xml",
+            "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-v23/values-v23.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\ba91f483d1d777212fedb53fd936dff3\\transformed\\cardview-1.0.0\\res\\values-v23\\values-v23.xml",

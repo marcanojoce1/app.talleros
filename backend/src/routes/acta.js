@@ -151,7 +151,9 @@ function _servicios(hist, precioBase, veh) {
   const mats = (hist && hist.materiales) || [];
   const base = hist && hist.servicios && hist.servicios.length ? hist.servicios
     : [{ desc: (veh.recepcion && veh.recepcion.trabajo) || veh.motivo || '', precio: hist && hist.montoServicio != null ? hist.montoServicio : precioBase }];
-  return [...base, ...mats.map((m) => ({ desc: 'Repuesto / material: ' + (m.nombre || '') + (m.cant && +m.cant > 1 ? ' x' + m.cant : ''), precio: (+m.precio || 0) * (+m.cant || 1) }))];
+  const filas = [...base, ...mats.map((m) => ({ desc: 'Repuesto / material: ' + (m.nombre || '') + (m.cant && +m.cant > 1 ? ' x' + m.cant : ''), precio: (+m.precio || 0) * (+m.cant || 1) }))];
+  if (hist && mats.length && +hist.total) filas.push({ desc: 'TOTAL (servicio + materiales)', precio: +hist.total });
+  return filas;
 }
 
 router.get('/acta/:tallerId/:vehId', async (req, res) => {

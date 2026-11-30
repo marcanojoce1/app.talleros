@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.talleros.app-mergeReleaseResources-57:/values-kk/values-kk.xml",
+            "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-kk/values-kk.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\145780e1d71abfdd0f73b65783049973\\transformed\\react-android-0.81.5-release\\res\\values-kk\\values-kk.xml",

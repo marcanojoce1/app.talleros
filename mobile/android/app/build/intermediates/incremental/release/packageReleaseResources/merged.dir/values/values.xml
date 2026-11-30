@@ -6,7 +6,7 @@
     <color name="notification_icon_color">#F5B700</color>
     <color name="splashscreen_background">#16191d</color>
     <integer name="react_native_dev_server_port">8081</integer>
-    <string name="app_name">TallerOS</string>
+    <string name="app_name">TallerOS Prueba</string>
     <string name="expo_splash_screen_resize_mode" translatable="false">contain</string>
     <string name="expo_splash_screen_status_bar_translucent" translatable="false">false</string>
     <string name="expo_system_ui_user_interface_style" translatable="false">light</string>
