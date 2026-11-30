@@ -120,6 +120,40 @@ router.get('/cotizacion/:tallerId/:cotId', async (req, res) => {
   }
 });
 
+
+// Cada trabajo cobrado queda en d.history con una copia (snapshot) de lo que se hizo.
+// Con ?hist=<id> se muestra ESE trabajo; sin él, el más reciente del vehículo.
+function _histDe(d, vehId, histId) {
+  const lista = d.history || [];
+  if (histId) return lista.find((h) => Number(h.id) === Number(histId)) || null;
+  return lista.find((h) => h.vehId === vehId) || null; // el historial va de más nuevo a más viejo
+}
+function _vehDesdeHist(vehActual, h, vehId) {
+  const base = vehActual || {};
+  return {
+    ...base, id: vehId, model: h.veh || base.model, plate: h.placa || base.plate, owner: h.cliente || base.owner,
+    mech: h.mech || base.mech, mechsExtra: h.mechsExtra || [], motivo: h.trabajo || base.motivo,
+    recepcion: h.recepcion || base.recepcion, recepDamages: h.damages || [], recepLados: h.lados || [],
+    advances: h.advances || [], numOrden: h.numOrden || (h.recepcion && h.recepcion.numOrden) || undefined, ingreso: h.ingreso || base.ingreso,
+  };
+}
+// Un avance con varias fotos se imprime como una hoja por foto (el PDF espera una foto por avance)
+function _expandirFotos(avs) {
+  const out = [];
+  (avs || []).forEach((a) => {
+    const fs = Array.isArray(a.fotos) && a.fotos.length ? a.fotos : (a.foto ? [a.foto] : []);
+    if (fs.length <= 1) { out.push(a); return; }
+    fs.forEach((u, i) => out.push({ ...a, foto: u, fotos: undefined, t: (a.t || 'Avance') + ' (foto ' + (i + 1) + ' de ' + fs.length + ')', video: i === 0 ? a.video : undefined, videoThumb: i === 0 ? a.videoThumb : undefined }));
+  });
+  return out;
+}
+function _servicios(hist, precioBase, veh) {
+  const mats = (hist && hist.materiales) || [];
+  const base = hist && hist.servicios && hist.servicios.length ? hist.servicios
+    : [{ desc: (veh.recepcion && veh.recepcion.trabajo) || veh.motivo || '', precio: hist && hist.montoServicio != null ? hist.montoServicio : precioBase }];
+  return [...base, ...mats.map((m) => ({ desc: 'Repuesto / material: ' + (m.nombre || '') + (m.cant && +m.cant > 1 ? ' x' + m.cant : ''), precio: (+m.precio || 0) * (+m.cant || 1) }))];
+}
+
 router.get('/acta/:tallerId/:vehId', async (req, res) => {
   const tallerId = Number(req.params.tallerId);
   const vehId = Number(req.params.vehId);
@@ -128,14 +162,16 @@ router.get('/acta/:tallerId/:vehId', async (req, res) => {
     const st = (await query('SELECT data FROM app_state WHERE taller_id=$1', [tallerId])).rows[0];
     let d = st ? st.data : {}; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
 
-    const veh = (d.vehicles || []).find((v) => v.id === vehId);
+    const vehActual = (d.vehicles || []).find((v) => v.id === vehId);
+    const histSel = req.query.hist ? _histDe(d, vehId, req.query.hist) : null;
+    let veh = histSel ? _vehDesdeHist(vehActual, histSel, vehId) : vehActual;
     if (!veh) return res.status(404).send('<h3>Vehículo no encontrado</h3>');
     const cli = (d.clients || []).find((c) => c.n === veh.owner) || { n: veh.owner };
 
     // El pago solo aplica si ESTE ingreso ya fue cobrado/entregado.
     // Una recepción nueva (aunque sea el mismo carro) NO debe mostrar el monto anterior.
-    const yaCobrado = veh.cerrada === true || veh.entregado === true || veh.status === 'ent';
-    const hist = yaCobrado ? (d.history || []).filter((h) => h.vehId === vehId).slice(-1)[0] : null;
+    const yaCobrado = !!histSel || veh.cerrada === true || veh.entregado === true || veh.status === 'ent';
+    const hist = histSel || (yaCobrado ? _histDe(d, vehId) : null);
     const precio = hist ? hist.total : '';
     const pago = hist ? { total: hist.total || 0, pagado: hist.pagado || 0, saldo: hist.saldo != null ? hist.saldo : Math.max(0, (hist.total || 0) - (hist.pagado || 0)) } : null;
     const moneda = (d.config && d.config.currency && d.config.currency.sym) || 'Bs.';
@@ -152,10 +188,10 @@ router.get('/acta/:tallerId/:vehId', async (req, res) => {
       lados: veh.recepLados || [],
       orden: veh.numOrden ? "OS" + String(veh.numOrden).padStart(4, "0") : veh.id,
       precio,
-      servicios: hist && hist.servicios ? hist.servicios : [{ desc: (veh.recepcion && veh.recepcion.trabajo) || veh.motivo || '', precio }],
+      servicios: _servicios(hist, precio, veh),
       pago,
       moneda,
-      avances: veh.advances || [],
+      avances: _expandirFotos(veh.advances || []),
       baseUrl,
     };
     // ?formato=pdf → PDF real dibujado directamente (PDFKit) — no necesita Chrome para
@@ -189,10 +225,12 @@ router.get('/trabajo/:tallerId/:vehId', async (req, res) => {
     const st = (await query('SELECT data FROM app_state WHERE taller_id=$1', [tallerId])).rows[0];
     let d = st ? st.data : {}; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
     // buscar en vehículos activos o en historial
-    let veh = (d.vehicles || []).find((v) => v.id === vehId);
-    const yaCobrado = veh && (veh.cerrada === true || veh.entregado === true || veh.status === 'ent');
-    const hist = yaCobrado ? (d.history || []).filter((h) => h.vehId === vehId).slice(-1)[0] : null;
-    if (!veh && hist) veh = { id: vehId, model: hist.veh, plate: hist.placa, owner: hist.cliente, mech: hist.mech, motivo: hist.trabajo, recepcion: hist.recepcion, recepDamages: hist.damages, recepLados: hist.lados, advances: [] };
+    const vehActual = (d.vehicles || []).find((v) => v.id === vehId);
+    const histSel = req.query.hist ? _histDe(d, vehId, req.query.hist) : null;
+    let veh = histSel ? _vehDesdeHist(vehActual, histSel, vehId) : vehActual;
+    const yaCobrado = !!histSel || (veh && (veh.cerrada === true || veh.entregado === true || veh.status === 'ent'));
+    const hist = histSel || (yaCobrado ? _histDe(d, vehId) : null);
+    if (!veh && hist) veh = _vehDesdeHist(null, hist, vehId);
     if (!veh) return res.status(404).send('<h3>Vehículo no encontrado</h3>');
     const cli = (d.clients || []).find((c) => c.n === veh.owner) || { n: veh.owner };
     const moneda = (d.config && d.config.currency && d.config.currency.sym) || 'Bs.';
@@ -203,8 +241,8 @@ router.get('/trabajo/:tallerId/:vehId', async (req, res) => {
       taller, cliente: cli, vehiculo: veh, recepcion: req.query.sinfirmas === '1' ? sinFirmas(veh.recepcion || {}) : await incrustarFirmas(veh.recepcion || {}),
       damages: veh.recepDamages || [], lados: veh.recepLados || [], orden: veh.numOrden ? "OS" + String(veh.numOrden).padStart(4, "0") : veh.id,
       precio: hist ? hist.total : (veh.cost || ''),
-      servicios: hist && hist.servicios ? hist.servicios : [{ desc: (veh.recepcion && veh.recepcion.trabajo) || veh.motivo || '', precio: hist ? hist.total : (veh.cost || '') }],
-      pago, moneda, avances: veh.advances || [], baseUrl,
+      servicios: _servicios(hist, hist ? hist.total : (veh.cost || ''), veh),
+      pago, moneda, avances: _expandirFotos(veh.advances || []), baseUrl,
     };
     if (req.query.formato === 'pdf') {
       try {

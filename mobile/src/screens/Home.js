@@ -10,7 +10,9 @@ import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calen
 import { useTema } from '../theme';
 
 // El cliente solo ve los avances aprobados: los que el técnico dejó pendientes de revisión no se muestran hasta que el administrador los notifique.
-const avVisibleCliente = (a) => !a.pendienteRevision && a.notificadoCliente !== false;
+// El cliente solo ve lo que el técnico o el administrador le NOTIFICÓ de forma explícita.
+const avVisibleCliente = (a) => !a.pendienteRevision && a.notificadoCliente === true;
+const fotosDe = (a) => (Array.isArray(a.fotos) && a.fotos.length ? a.fotos : (a.foto ? [a.foto] : []));
 
 const STATUS = {
   espera: { l: 'En espera', c: '#64748B', bg: '#eef0f2' },
@@ -207,6 +209,7 @@ export default function HomeScreen({ navigation, route }) {
   const ocupadas = todasCitas.filter((c) => c.estado !== 'rechazada' && c.estado !== 'cancelada'); // día+hora tomados
   const HORAS_CITA = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00'];
   const horaOcupada = (fecha, hora) => ocupadas.some((c) => c.fecha === fecha && c.hora === hora);
+  const [avAbierto, setAvAbierto] = useState({});
   const miHistorial = history.filter((h) => (h.cliente || '') === me.nombre);
   const misNotifs = notifs.filter((n) => (n.owner || '') === me.nombre);
   const misCotizacionesPendientes = (data.cotizaciones || []).filter((c) => c.cliente === me.nombre && c.estado !== 'aprobada' && c.estado !== 'inactiva');
@@ -584,40 +587,60 @@ export default function HomeScreen({ navigation, route }) {
                 <Text style={s.cardH}>Técnico asignado</Text>
                 <Text style={s.cardTxt}>{v.mech || 'Por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}{v.motivo ? ' · ' + v.motivo : ''}</Text>
 
-                <Text style={[s.cardH, { marginTop: 16 }]}>Seguimiento</Text>
-                {(v.advances || []).filter(avVisibleCliente).length ? [...(v.advances || [])].filter(avVisibleCliente).reverse().map((a, i) => (
-                  <View key={i} style={s.timeRow}>
-                    <View style={[s.timeIcon, { backgroundColor: a.type === 'nota' ? '#e9f0fe' : a.type === 'atencion' ? '#fdecec' : '#fdf1e1' }]}>
-                      <Text style={{ fontSize: 14 }}>{a.type === 'nota' ? '📝' : a.type === 'atencion' ? '⚠️' : '🔧'}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.timeT}>{a.t}</Text>
-                      <Text style={s.timeM}>{a.m}{a.ago ? ' · ' + a.ago : ''}</Text>
-                      {a.foto ? <TouchableOpacity onPress={() => setFotoAmpliada(a.foto)}><Image source={{ uri: a.foto }} style={s.timeFoto} /><Text style={s.verFoto}>👁 Toca para ampliar</Text></TouchableOpacity> : null}
-                      {a.video ? (
-                        <TouchableOpacity onPress={() => a.video && Linking.openURL(a.video).catch(() => Alert.alert('No se pudo abrir', 'Intenta de nuevo.'))}>
-                          <View>
-                            <Image source={{ uri: a.videoThumb || a.video }} style={s.timeFoto} />
-                            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-                              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
-                                <Text style={{ fontSize: 16, color: '#fff' }}>▶</Text>
-                              </View>
-                            </View>
+                <Text style={[s.cardH, { marginTop: 16 }]}>Avisos del taller</Text>
+                {(() => {
+                  const avsCli = (v.advances || []).map((a, k) => ({ a, k })).filter(({ a }) => avVisibleCliente(a));
+                  if (!avsCli.length) return <Text style={s.muted}>Por ahora no hay avisos. Cuando el taller te notifique un avance, aparecerá aquí.</Text>;
+                  return [...avsCli].reverse().map(({ a, k }) => {
+                    const clave = v.id + '-' + k;
+                    const abierto = !!avAbierto[clave];
+                    const pendResp = a.type === 'atencion' && !a.respondido;
+                    return (
+                      <View key={clave} style={{ borderBottomWidth: 1, borderColor: '#f1f3f5', paddingVertical: 8 }}>
+                        <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} activeOpacity={0.7} onPress={() => setAvAbierto((p) => ({ ...p, [clave]: !p[clave] }))}>
+                          <View style={[s.timeIcon, { backgroundColor: a.type === 'nota' ? '#e9f0fe' : a.type === 'atencion' ? '#fdecec' : '#fdf1e1' }]}>
+                            <Text style={{ fontSize: 14 }}>{a.type === 'nota' ? '📝' : a.type === 'atencion' ? '⚠️' : '🔧'}</Text>
                           </View>
-                          <Text style={s.verFoto}>▶ Toca para ver el video</Text>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.timeT}>{a.t}</Text>
+                            <Text style={s.timeM}>{a.ago || ''}{pendResp ? (a.ago ? ' · ' : '') + '⚠️ Requiere tu respuesta' : ''}</Text>
+                            {!abierto ? <Text style={s.verFoto}>Toca para ver el registro</Text> : null}
+                          </View>
+                          <Text style={{ color: '#9aa3ad', fontSize: 16 }}>{abierto ? '▴' : '▾'}</Text>
                         </TouchableOpacity>
-                      ) : null}
-                      {a.type === 'atencion' && !a.respondido ? (
-                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                          <TouchableOpacity style={s.autBtn} onPress={() => responderAtencion(v, a, true)}><Text style={s.autBtnT}>✓ Autorizar</Text></TouchableOpacity>
-                          <TouchableOpacity style={[s.autBtn, { backgroundColor: '#dc2626' }]} onPress={() => responderAtencion(v, a, false)}><Text style={s.autBtnT}>✕ Denegar</Text></TouchableOpacity>
-                        </View>
-                      ) : a.type === 'atencion' && a.respondido ? (
-                        <Text style={[s.timeM, { color: a.autorizado ? '#16A34A' : '#dc2626', fontWeight: '700', marginTop: 4 }]}>{a.autorizado ? '✓ Autorizado por ti' : '✕ Denegado por ti'}</Text>
-                      ) : null}
-                    </View>
-                  </View>
-                )) : <Text style={s.muted}>Aún no hay avances registrados.</Text>}
+                        {abierto ? (
+                          <View style={{ marginTop: 8, paddingLeft: 4 }}>
+                            {a.m ? <Text style={s.timeM}>{a.m}</Text> : null}
+                            {fotosDe(a).map((u, fi) => (
+                              <TouchableOpacity key={fi} onPress={() => setFotoAmpliada(u)}><Image source={{ uri: u }} style={s.timeFoto} /><Text style={s.verFoto}>👁 Toca para ampliar{fotosDe(a).length > 1 ? ' (' + (fi + 1) + '/' + fotosDe(a).length + ')' : ''}</Text></TouchableOpacity>
+                            ))}
+                            {a.video ? (
+                              <TouchableOpacity onPress={() => a.video && Linking.openURL(a.video).catch(() => Alert.alert('No se pudo abrir', 'Intenta de nuevo.'))}>
+                                <View>
+                                  <Image source={{ uri: a.videoThumb || a.video }} style={s.timeFoto} />
+                                  <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+                                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
+                                      <Text style={{ fontSize: 16, color: '#fff' }}>▶</Text>
+                                    </View>
+                                  </View>
+                                </View>
+                                <Text style={s.verFoto}>▶ Toca para ver el video</Text>
+                              </TouchableOpacity>
+                            ) : null}
+                            {a.type === 'atencion' && !a.respondido ? (
+                              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                                <TouchableOpacity style={s.autBtn} onPress={() => responderAtencion(v, a, true)}><Text style={s.autBtnT}>✓ Autorizar</Text></TouchableOpacity>
+                                <TouchableOpacity style={[s.autBtn, { backgroundColor: '#dc2626' }]} onPress={() => responderAtencion(v, a, false)}><Text style={s.autBtnT}>✕ Denegar</Text></TouchableOpacity>
+                              </View>
+                            ) : a.type === 'atencion' && a.respondido ? (
+                              <Text style={[s.timeM, { color: a.autorizado ? '#16A34A' : '#dc2626', fontWeight: '700', marginTop: 4 }]}>{a.autorizado ? '✓ Autorizado por ti' : '✕ Denegado por ti'}</Text>
+                            ) : null}
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  });
+                })()}
               </View>
 
               {hist && +hist.saldo > 0 ? (
@@ -658,10 +681,10 @@ export default function HomeScreen({ navigation, route }) {
             <Text style={s.cardTxt}>{h.fecha} · {h.trabajo}</Text>
             <Text style={[s.cardTxt, { marginTop: 2 }]}>Total {cur} {(+h.total || 0).toLocaleString('es-VE')} · Pagado {cur} {(+h.pagado || 0).toLocaleString('es-VE')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
-              <TouchableOpacity onPress={() => abrirEnNavegador(taller.id, { id: h.vehId, model: h.veh }, +h.saldo > 0 ? 'acta' : 'trabajo')}>
+              <TouchableOpacity onPress={() => abrirEnNavegador(taller.id, { id: h.vehId, model: h.veh, histId: h.id }, +h.saldo > 0 ? 'acta' : 'trabajo')}>
                 <Text style={s.histLink}>{+h.saldo > 0 ? '👁 Ver acta de recepción →' : '👁 Ver acta y trabajo →'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => compartirActaPDF(taller.id, { id: h.vehId, model: h.veh }, +h.saldo > 0 ? 'acta' : 'trabajo')}>
+              <TouchableOpacity onPress={() => compartirActaPDF(taller.id, { id: h.vehId, model: h.veh, plate: h.placa, numOrden: h.numOrden, histId: h.id }, +h.saldo > 0 ? 'acta' : 'trabajo')}>
                 <Text style={s.histLink}>📄 Compartir (PDF) →</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => {
@@ -670,7 +693,7 @@ export default function HomeScreen({ navigation, route }) {
                   + 'Total: ' + cur + ' ' + (+h.total || 0).toLocaleString('es-VE') + '\n'
                   + 'Pagado: ' + cur + ' ' + (+h.pagado || 0).toLocaleString('es-VE') + '\n'
                   + (+h.saldo > 0 ? 'Saldo: ' + cur + ' ' + (+h.saldo).toLocaleString('es-VE') : 'PAGADO ✓') + '\n\n'
-                  + 'Informe: ' + urlDocumento(taller.id, h.vehId, 'trabajo');
+                  + 'Informe: ' + urlDocumento(taller.id, h.vehId, 'trabajo', h.id);
                 Linking.openURL('https://wa.me/?text=' + encodeURIComponent(txt)).catch(() => Alert.alert('WhatsApp', 'No se pudo abrir WhatsApp.'));
               }}>
                 <Text style={[s.histLink, { color: '#16A34A' }]}>💬 WhatsApp →</Text>
@@ -956,7 +979,7 @@ const fechaCorta = (f) => {
   return String(f);
 };
 
-function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar, me, cur, onTerminado }) {
+export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar, me, cur, onTerminado }) {
   const [mantOpen, setMantOpen] = useState(false);
   const [mantTipo, setMantTipo] = useState('');
   const [mantKm, setMantKm] = useState('');
@@ -968,7 +991,7 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
   const [prog, setProg] = useState(v.progress || 0);
   const [txt, setTxt] = useState('');
   const [fotos, setFotos] = useState([]); // [{ uri, txt }] fotos locales, se suben al guardar
-  const [mismoComentario, setMismoComentario] = useState(true);
+  const [notificarAhora, setNotificarAhora] = useState(true); // ¿notificar este avance al cliente?
   const [subiendoFotos, setSubiendoFotos] = useState('');
   const MAX_FOTOS = 10;
   const [video, setVideo] = useState(null); // uri local, antes de subir
@@ -1097,17 +1120,37 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
   const miMecanico = (data.mecanicos || []).find((m) => m.n === me.nombre);
   // Técnico normal: bandera del mecánico. Administrador que trabaja como técnico: su propia casilla "notificar al cliente".
   const notificaDirecto = !!((miMecanico && miMecanico.notificarCliente) || me.notificarAutomatico);
-  const aplicar = (cambios, avance, notif) => {
+  // El administrador siempre puede notificar al cliente; el técnico solo si tiene la casilla "Notificar al cliente".
+  const esAdm = !!(me && (me.rol === 'administrador' || me.rol === 'superadmin' || me.esAdmin));
+  const puedeNotificar = notificaDirecto || esAdm;
+  const nuevoId = () => Date.now() + '-' + Math.random().toString(36).slice(2);
+  // opts.notificar === false → el avance queda interno (el cliente NO lo ve hasta que se notifique).
+  const aplicar = (cambios, avance, notif, opts = {}) => {
+    const visible = puedeNotificar && opts.notificar !== false;
     const vehicles = (data.vehicles || []).map((x) => {
       if (x.id !== v.id) return x;
       const nv = { ...x, ...cambios };
       const lista = Array.isArray(avance) ? avance : (avance ? [avance] : []);
-      if (lista.length) nv.advances = [...(x.advances || []), ...lista.map((av) => ({ ...av, notificadoCliente: notif ? notificaDirecto : true, pendienteRevision: !!(notif && !notificaDirecto) }))];
+      if (lista.length) nv.advances = [...(x.advances || []), ...lista.map((av) => ({ ...av, id: av.id || nuevoId(), notificadoCliente: notif ? visible : false, pendienteRevision: !!(notif && !puedeNotificar) }))];
       return nv;
     });
     let notifs = data.notifs || [];
-    if (notif && notificaDirecto) notifs = [...notifs, { owner: v.owner, veh: v.model, text: notif.text, time: 'ahora', read: false, atencion: !!notif.atencion, listo: !!notif.listo }];
+    if (notif && visible) notifs = [...notifs, { owner: v.owner, veh: v.model, text: notif.text, time: 'ahora', read: false, atencion: !!notif.atencion, listo: !!notif.listo }];
     guardar({ ...data, vehicles, notifs });
+  };
+
+  // Al soltar la línea de avance se guarda el porcentaje (sin avisar al cliente).
+  const confirmarProgreso = (val) => {
+    if (val === (v.progress || 0)) return;
+    const cambios = { progress: val };
+    if (val > 0 && (!v.status || v.status === 'espera' || v.status === 'reprog')) cambios.status = 'rep';
+    aplicar(cambios, null, null);
+  };
+  const culminarTrabajo = () => {
+    Alert.alert('Trabajo culminado', '¿Marcar este trabajo como terminado?' + (puedeNotificar ? ' Se avisará al cliente que su vehículo está listo.' : ' El administrador lo revisará y avisará al cliente.'), [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sí, culminado', onPress: () => cambiarEstado('term') },
+    ]);
   };
 
   const cambiarEstado = (code) => {
@@ -1167,25 +1210,23 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
       urls.push(url);
     }
     setSubiendoFotos('');
-    const base = { m: (me.nombre || 'Técnico') + ' · ' + prog + '% completado', type: 'nota', ago: 'ahora' };
-    const nuevoId = () => Date.now() + '-' + Math.random().toString(36).slice(2);
-    let lista;
-    if (!urls.length) {
-      lista = [{ ...base, id: nuevoId(), t: txt.trim() || 'Avance actualizado', video: videoUrl, videoThumb: videoThumbUrl, videoDuracion: videoUrl ? videoDuracionSeg : 0 }];
-    } else {
-      // Una entrada por foto. Con "mismo comentario" todas llevan la misma descripción; si no, cada una la suya.
-      lista = urls.map((u, i) => ({
-        ...base, id: nuevoId(), foto: u,
-        t: ((mismoComentario || urls.length === 1) ? txt.trim() : (fotos[i].txt || '').trim() || txt.trim()) || 'Avance actualizado',
-        ...(i === 0 ? { video: videoUrl, videoThumb: videoThumbUrl, videoDuracion: videoUrl ? videoDuracionSeg : 0 } : {}),
-      }));
-    }
-    aplicar({ progress: prog }, lista,
-      { text: urls.length > 1 ? 'Nuevas fotos del avance en tu vehículo (' + prog + '%)' : 'Nuevo avance en tu vehículo (' + prog + '%)' });
+    // UN solo avance con todas las fotos elegidas (no una entrada por foto): se notifica como un conjunto.
+    const lista = [{
+      id: nuevoId(), m: (me.nombre || 'Técnico') + ' · ' + prog + '% completado', type: 'nota', ago: 'ahora',
+      t: txt.trim() || 'Avance actualizado',
+      ...(urls.length ? { foto: urls[0], fotos: urls } : {}),
+      ...(videoUrl ? { video: videoUrl, videoThumb: videoThumbUrl, videoDuracion: videoDuracionSeg } : {}),
+    }];
+    const cambios = { progress: prog };
+    if (prog > 0 && (!v.status || v.status === 'espera' || v.status === 'reprog')) cambios.status = 'rep';
+    const visible = puedeNotificar && notificarAhora;
+    aplicar(cambios, lista,
+      { text: urls.length > 1 ? 'Nuevas fotos del avance en tu vehículo (' + prog + '%)' : 'Nuevo avance en tu vehículo (' + prog + '%)' },
+      { notificar: notificarAhora });
     setAvanceModalOpen(false);
     setGuardandoAvance(false);
-    setTxt(''); setFotos([]); setMismoComentario(true); setVideo(null); setVideoThumb(null); setVideoDuracionSeg(0);
-    Alert.alert('Listo', notificaDirecto ? 'Avance registrado con éxito.' : 'Avance registrado. El administrador lo revisará antes de que el cliente lo vea.');
+    setTxt(''); setFotos([]); setVideo(null); setVideoThumb(null); setVideoDuracionSeg(0); setNotificarAhora(true);
+    Alert.alert('Listo', visible ? 'Avance registrado y notificado al cliente.' : puedeNotificar ? 'Avance guardado. El cliente aún no lo ve: notifícalo cuando quieras desde "Avances".' : 'Avance registrado. El administrador lo revisará antes de que el cliente lo vea.');
   };
 
   const reportarAdicional = () => {
@@ -1194,7 +1235,7 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
       { t: '⚠️ Requiere autorización del cliente', m: txtAd.trim(), type: 'atencion', ago: 'ahora' },
       { text: '⚠️ Se requiere tu atención: ' + txtAd.trim(), atencion: true });
     setTxtAd(''); setAdicional(false);
-    Alert.alert('Enviado', notificaDirecto ? 'Se notificó al cliente que se requiere su atención.' : 'Se envió al administrador para que solicite la autorización al cliente.');
+    Alert.alert('Enviado', puedeNotificar ? 'Se notificó al cliente que se requiere su atención.' : 'Se envió al administrador para que solicite la autorización al cliente.');
   };
 
   return (
@@ -1227,17 +1268,9 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
             <Text style={s.cliSub}>{v.motivo || 'Sin trabajo definido'}{v.color ? ' · ' + v.color : ''}</Text>
           </View>
 
-          <Text style={s.cardH}>Estado del trabajo</Text>
-          <View style={s.estGrid}>
-            {[['rep', '▶ En curso'], ['wait', '⏸ Repuestos'], ['term', '✓ Terminado'], ['espera', '↻ En espera']].map(([k, l]) => (
-              <TouchableOpacity key={k} style={[s.estBtn, v.status === k && s.estBtnOn]} onPress={() => cambiarEstado(k)}>
-                <Text style={[s.estBtnT, v.status === k && { color: '#fff' }]}>{l}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={[s.cardH, { marginTop: 16 }]}>Avance del trabajo: {prog}%</Text>
-          <ProgressSlider value={prog} onChange={setProg} />
+          <Text style={s.cardH}>Avance del trabajo: {prog}%</Text>
+          <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
+          <Text style={{ fontSize: 11.5, color: '#6b7480', marginTop: 4 }}>Desliza la línea para marcar el porcentaje.</Text>
 
           <TouchableOpacity style={[s.addAv, { marginTop: 16 }]} onPress={() => setAvanceModalOpen(true)}><Text style={s.addAvT}>＋ Añadir avance (foto, video o nota)</Text></TouchableOpacity>
 
@@ -1256,16 +1289,6 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
 
                   {fotos.length ? (
                     <View style={{ marginTop: 10 }}>
-                      {fotos.length > 1 ? (
-                        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-                          <TouchableOpacity style={{ flex: 1, padding: 10, borderRadius: 10, borderWidth: 1.5, borderColor: mismoComentario ? '#16A34A' : '#e5e8ec', backgroundColor: mismoComentario ? '#ECFDF3' : '#fff', alignItems: 'center' }} onPress={() => setMismoComentario(true)}>
-                            <Text style={{ fontWeight: '800', fontSize: 12.5, color: '#16191d' }}>📝 Mismo comentario</Text><Text style={{ fontSize: 11, color: '#6b7480' }}>para todas</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity style={{ flex: 1, padding: 10, borderRadius: 10, borderWidth: 1.5, borderColor: !mismoComentario ? '#16A34A' : '#e5e8ec', backgroundColor: !mismoComentario ? '#ECFDF3' : '#fff', alignItems: 'center' }} onPress={() => setMismoComentario(false)}>
-                            <Text style={{ fontWeight: '800', fontSize: 12.5, color: '#16191d' }}>✏️ Uno por foto</Text><Text style={{ fontSize: 11, color: '#6b7480' }}>cada una el suyo</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : null}
                       {fotos.map((f, i) => (
                         <View key={f.uri + i} style={{ marginBottom: 10 }}>
                           <View>
@@ -1275,13 +1298,10 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
                             </TouchableOpacity>
                             {fotos.length > 1 ? <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,.6)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11.5 }}>{i + 1} / {fotos.length}</Text></View> : null}
                           </View>
-                          {fotos.length > 1 && !mismoComentario ? (
-                            <TextInput style={[s.input, { marginTop: 6 }]} value={f.txt} onChangeText={(t) => setFotos((prev) => prev.map((x, k) => (k === i ? { ...x, txt: t } : x)))} placeholder={'Comentario de la foto ' + (i + 1) + '…'} />
-                          ) : null}
                         </View>
                       ))}
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 12.5, flex: 1 }}>✓ {fotos.length === 1 ? 'Foto cargada' : fotos.length + ' fotos cargadas'} — se enviarán con el avance</Text>
+                        <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 12.5, flex: 1 }}>✓ {fotos.length === 1 ? 'Foto cargada' : fotos.length + ' fotos cargadas'} — se guardan juntas en un solo avance</Text>
                         <TouchableOpacity onPress={() => setFotos([])}><Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 12.5 }}>Quitar {fotos.length > 1 ? 'todas' : ''}</Text></TouchableOpacity>
                       </View>
                     </View>
@@ -1303,6 +1323,12 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
                     </View>
                   ) : null}
 
+                  {puedeNotificar ? (
+                    <TouchableOpacity onPress={() => setNotificarAhora(!notificarAhora)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12 }}>
+                      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: notificarAhora ? '#16A34A' : '#c7ccd2', backgroundColor: notificarAhora ? '#16A34A' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{notificarAhora ? <Text style={{ fontWeight: '900', color: '#fff' }}>✓</Text> : null}</View>
+                      <View style={{ flex: 1 }}><Text style={{ fontWeight: '700', fontSize: 13.5 }}>🔔 Notificar este avance al cliente</Text><Text style={{ color: '#6b7480', fontSize: 11.5, marginTop: 2 }}>{notificarAhora ? (fotos.length > 1 ? 'Se enviarán las ' + fotos.length + ' fotos juntas.' : 'El cliente verá el título y podrá abrir el registro.') : 'Quedará solo en el taller; lo puedes notificar después.'}</Text></View>
+                    </TouchableOpacity>
+                  ) : null}
                   <TouchableOpacity style={[s.addAv, { marginTop: 16 }]} onPress={guardarAvance} disabled={guardandoAvance}><Text style={s.addAvT}>{subiendoVideo ? 'Subiendo video…' : subiendoFotos ? subiendoFotos : guardandoAvance ? 'Guardando…' : 'Guardar'}</Text></TouchableOpacity>
                   <TouchableOpacity style={{ marginTop: 10, alignItems: 'center', padding: 6 }} onPress={() => setAvanceModalOpen(false)}><Text style={{ color: '#6b7480', fontWeight: '600' }}>Cancelar</Text></TouchableOpacity>
                 </ScrollView>
@@ -1320,10 +1346,18 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
               <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txtAd} onChangeText={setTxtAd} multiline
                 placeholder="Ej. Los discos están desgastados, se requiere rectificado" />
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                <TouchableOpacity style={[s.addAv, { backgroundColor: '#D97706' }]} onPress={reportarAdicional}><Text style={[s.addAvT, { color: '#fff' }]}>{notificaDirecto ? 'Notificar al cliente' : 'Enviar al administrador'}</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.addAv, { backgroundColor: '#D97706' }]} onPress={reportarAdicional}><Text style={[s.addAvT, { color: '#fff' }]}>{puedeNotificar ? 'Notificar al cliente' : 'Enviar al administrador'}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.camBtn} onPress={() => setAdicional(false)}><Text style={{ fontWeight: '700' }}>✕</Text></TouchableOpacity>
               </View>
             </View>
+          )}
+
+          {v.status === 'term' || v.status === 'ent' ? (
+            <View style={{ marginTop: 12, backgroundColor: '#e8f6ec', borderRadius: 12, padding: 14, alignItems: 'center' }}><Text style={{ color: '#0F6E56', fontWeight: '800', fontSize: 14 }}>✅ Trabajo culminado</Text></View>
+          ) : (
+            <TouchableOpacity style={{ marginTop: 12, backgroundColor: '#16A34A', borderRadius: 12, padding: 15, alignItems: 'center' }} onPress={culminarTrabajo} activeOpacity={0.85}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>✅ Trabajo culminado / terminado</Text>
+            </TouchableOpacity>
           )}
 
           {(v.advances || []).length ? (
@@ -1337,7 +1371,8 @@ function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar
                   <View style={{ flex: 1 }}>
                     <Text style={s.avT}>{a.t}</Text>
                     <Text style={s.avM}>{a.m}{a.ago ? ' · ' + a.ago : ''}</Text>
-                    {a.foto ? <Image source={{ uri: a.foto }} style={s.histFoto} /> : null}
+                    {fotosDe(a).map((u, fi) => <Image key={fi} source={{ uri: u }} style={s.histFoto} />)}
+                    {a.notificadoCliente === true ? <Text style={{ fontSize: 11, color: '#0F6E56', fontWeight: '700', marginTop: 3 }}>✅ Notificado al cliente</Text> : a.pendienteRevision ? <Text style={{ fontSize: 11, color: '#b45309', fontWeight: '700', marginTop: 3 }}>⏳ Esperando revisión del administrador</Text> : <Text style={{ fontSize: 11, color: '#6b7480', marginTop: 3 }}>Solo interno</Text>}
                   </View>
                 </View>
               ))}

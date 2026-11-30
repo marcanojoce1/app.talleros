@@ -56,15 +56,15 @@ function nombreArchivo(veh, tipo) {
   return [pre, orden, placa, fecha].filter(Boolean).join('_') + '.pdf';
 }
 
-export function urlDocumento(tallerId, vehId, tipo = 'acta') {
+export function urlDocumento(tallerId, vehId, tipo = 'acta', histId) {
   const base = getApiUrl();
   if (!base) return '';
-  return `${base}/api/${tipo === 'trabajo' ? 'trabajo' : 'acta'}/${tallerId}/${vehId}`;
+  return `${base}/api/${tipo === 'trabajo' ? 'trabajo' : 'acta'}/${tallerId}/${vehId}` + (histId ? '?hist=' + histId : '');
 }
 
 // Abre el documento en el navegador del teléfono (siempre funciona).
 export async function abrirEnNavegador(tallerId, veh, tipo = 'acta') {
-  const url = urlDocumento(tallerId, veh.id, tipo);
+  const url = urlDocumento(tallerId, veh.id, tipo, veh.histId);
   if (!url) { Alert.alert('Servidor no configurado', 'Cierra sesión y escribe la dirección del servidor en la pantalla de inicio.'); return; }
   try { await Linking.openURL(url); }
   catch (e) { Alert.alert('No se pudo abrir', url); }
@@ -243,7 +243,7 @@ export async function compartirActaPDF(tallerId, veh, tipo = 'acta') {
     let html;
     try {
       const token = await getToken();
-      const res = await fetch(`${base}/api/${ruta}/${tallerId}/${veh.id}?raw=1`, {
+      const res = await fetch(`${base}/api/${ruta}/${tallerId}/${veh.id}?raw=1` + (veh.histId ? '&hist=' + veh.histId : ''), {
         headers: token ? { Authorization: 'Bearer ' + token } : {},
       });
       if (!res.ok) throw new Error('servidor ' + res.status);

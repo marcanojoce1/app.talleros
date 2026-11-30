@@ -180,12 +180,12 @@ function dibujarActa(doc, o) {
   }
 
   // --- Servicios / Autorización ---
-  const hServ = 70;
+  const hServ = Math.max(70, 24 + Math.min((o.servicios || []).length, 14) * 12);
   seccion('servicios-autorizacion', () => {
     caja(doc, M, y, wMid, hServ, 'Servicios Solicitados');
     const servicios = o.servicios || [];
     let sy = y + 20;
-    servicios.slice(0, 3).forEach((s) => {
+    servicios.slice(0, 14).forEach((s) => {
       doc.font('Helvetica').fontSize(8).fillColor('#111').text(String((s && s.desc) || ''), M + 6, sy, { width: wMid - 70 });
       doc.text(s && s.precio ? mon + ' ' + Number(s.precio).toLocaleString('es-VE') : '', M + wMid - 60, sy, { width: 54, align: 'right' });
       sy += 12;

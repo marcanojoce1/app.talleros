@@ -120,14 +120,14 @@ function fusionarVehiculo(actualV, entranteV) {
     const base = advE.length >= advA.length ? [...advE] : [...advA];
     const otro = advE.length >= advA.length ? advA : advE;
     otro.forEach((a) => {
-      const yaEsta = base.some((b) => (a && a.id != null && b && b.id != null) ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
+      const yaEsta = base.some((b) => (a && a.id != null && b && b.id != null) ? a.id === b.id : (a && b && a.t === b.t && a.m === b.m && a.type === b.type && (a.ago || '') === (b.ago || '')));
       if (!yaEsta) base.push(a);
     });
     merged.advances = base;
   }
   return merged;
 }
-const COLECCIONES_POR_ID = ['clients', 'vehicles', 'mecanicos', 'usuarios', 'history', 'citas', 'cotizaciones', 'notifs', 'facturas', 'sos'];
+const COLECCIONES_POR_ID = ['clients', 'vehicles', 'mecanicos', 'usuarios', 'history', 'citas', 'cotizaciones', 'notifs', 'facturas', 'sos', 'materiales'];
 const FUSIONES_ITEM = { vehicles: fusionarVehiculo };
 
 router.put('/', async (req, res) => {
@@ -180,7 +180,7 @@ async function notificarCambios(tallerId, antes, despues) {
     if (!vViejo) return;
     (vViejo.advances || []).forEach((aV, i) => {
       const aN = (vNuevo.advances || [])[i];
-      if (aV && aN && aV.pendienteRevision && !aN.pendienteRevision && aN.notificadoCliente !== false) avancesAprobados.push({ vehiculo: vNuevo, avance: aN });
+      if (aV && aN && aV.notificadoCliente !== true && !aN.pendienteRevision && aN.notificadoCliente === true) avancesAprobados.push({ vehiculo: vNuevo, avance: aN });
     });
   });
   if (!citasNuevas.length && !avancesNuevos.length && !avancesAprobados.length) return;
@@ -210,8 +210,8 @@ async function notificarCambios(tallerId, antes, despues) {
     }
     const titulo = `🔧 Avance en ${vehiculo.model || 'un vehículo'}`;
     await enviarPushVarios(admins.map((a) => a.id), titulo, cuerpo, { tipo: 'avance', vehiculoId: vehiculo.id });
-    // Solo si el avance es visible para el cliente (técnico con "Notificar al cliente" o aviso interno)
-    if (avance.notificadoCliente !== false) {
+    // Solo si el avance fue notificado al cliente de forma explícita
+    if (avance.notificadoCliente === true) {
       const cli = await clienteDe(vehiculo);
       if (cli) await enviarPush(cli.id, titulo, cuerpo, { tipo: 'avance', vehiculoId: vehiculo.id });
     }

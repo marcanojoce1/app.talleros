@@ -6,6 +6,7 @@ import { api, getState, getStateCache, putState, clearSession, getApiUrl, regist
 import { compartirActaPDF, abrirEnNavegador, compartirCotizacionPDF, compartirResumenEsperaPDF } from '../acta';
 import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB } from '../ui';
 import { useTema } from '../theme';
+import { TrabajoCard } from './Home';
 
 const STATUS = {
   espera: { l: 'En espera', c: '#64748B' }, rep: { l: 'En reparación', c: '#D97706' },
@@ -148,6 +149,7 @@ export default function AdminHomeScreen({ navigation, route }) {
   const [modal, setModal] = useState(null);
   const [qOrd, setQOrd] = useState('');
   const [resumenOpen, setResumenOpen] = useState(false);
+  const [trabajoId, setTrabajoId] = useState(null); // vehículo en reparación abierto (misma vista del mecánico)
   const [resumenEstado, setResumenEstado] = useState('espera');
   const [ordenFiltro, setOrdenFiltro] = useState('todos');
   const [editarItem, setEditarItem] = useState(null);
@@ -592,11 +594,14 @@ export default function AdminHomeScreen({ navigation, route }) {
                     return (
                       <View key={item.id} style={s.ordCard}>
                         {item.numOrden ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#0891b2', marginBottom: 2 }}>OS{String(item.numOrden).padStart(4, '0')}</Text> : null}
+                        <TouchableOpacity activeOpacity={(item.status === 'rep' || item.status === 'wait') ? 0.7 : 1} disabled={!(item.status === 'rep' || item.status === 'wait')} onPress={() => setTrabajoId(item.id)}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                           <Text style={s.ordModel}>{item.model || 'Vehículo'}</Text>
                           <View style={s.ordPlate}><Text style={s.ordPlateT}>{item.plate || ''}</Text></View>
                         </View>
                         <Text style={s.ordWork}>{item.motivo || '—'}</Text>
+                        {(item.status === 'rep' || item.status === 'wait') ? <Text style={{ color: '#2563EB', fontWeight: '800', fontSize: 12.5, marginTop: 4 }}>🛠 Toca para registrar avances y gestionar el trabajo →</Text> : null}
+                        </TouchableOpacity>
                         <View style={[s.pill, { backgroundColor: (st.c || '#64748B') + '22', alignSelf: 'flex-start', marginTop: 6 }]}><Text style={[s.pillT, { color: st.c }]}>● {st.l}</Text></View>
                         <Text style={s.ordMeta}>👤 {item.owner || 'Cliente'}{cli && cli.tel ? '' : ''} · 🔧 {item.mech || 'sin técnico'}</Text>
                         <Text style={s.ordMeta}>📅 Ingresó {item.ingreso ? new Date(item.ingreso).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'} · {dias} día{dias !== 1 ? 's' : ''} en taller</Text>
@@ -621,6 +626,12 @@ export default function AdminHomeScreen({ navigation, route }) {
                           )}
                         </View>
                         <View style={s.ordBtnsWrap}>
+                          {(item.status === 'rep' || item.status === 'wait') ? (
+                            <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#E6F0FF', borderColor: '#93B8F5', flexBasis: '100%' }]} activeOpacity={0.7} onPress={() => setTrabajoId(item.id)}>
+                              <Text style={s.ordBtnIc}>🛠</Text>
+                              <Text style={[s.ordBtnT, { color: '#1D4ED8' }]}>Gestionar trabajo (avance, fotos, adicional, culminar)</Text>
+                            </TouchableOpacity>
+                          ) : null}
                           {item.status && item.status !== 'espera' && item.status !== 'reprog' ? (
                             <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} activeOpacity={0.7} onPress={() => setModal({ tipo: 'avances', item })}>
                               <Text style={s.ordBtnIc}>📸</Text>
@@ -655,6 +666,27 @@ export default function AdminHomeScreen({ navigation, route }) {
               );
             })}
           </ScrollView>
+          {(() => {
+            const vt = trabajoId != null ? V.find((x) => x.id === trabajoId) : null;
+            return (
+              <ModalKB visible={!!vt} transparent animationType="slide" onRequestClose={() => setTrabajoId(null)}>
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
+                  <View style={{ backgroundColor: '#f3f4f6', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 14, maxHeight: '94%' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={s.h}>Trabajo en reparación</Text>
+                      <TouchableOpacity onPress={() => setTrabajoId(null)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕ Cerrar</Text></TouchableOpacity>
+                    </View>
+                    {vt ? (
+                      <ScrollView keyboardShouldPersistTaps="handled">
+                        <TrabajoCard v={vt} i={0} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === vt.owner)} abierto onToggle={() => {}} data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => {}} />
+                        <View style={{ height: 30 }} />
+                      </ScrollView>
+                    ) : null}
+                  </View>
+                </View>
+              </ModalKB>
+            );
+          })()}
           <ModalKB visible={resumenOpen} transparent animationType="slide" onRequestClose={() => setResumenOpen(false)}>
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
               <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 30, maxHeight: '80%' }}>
@@ -2341,6 +2373,9 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
     return pasaTexto && pasaDesde && pasaHasta;
   });
   const [selIdx, setSelIdx] = useState(null);
+  const [vehHist, setVehHist] = useState(null); // placa cuyo historial completo se está viendo
+  const nPlaca = (p) => String(p || '').replace(/[\s-]/g, '').toUpperCase();
+  const trabajosDe = (placa) => histTodo.filter((x) => nPlaca(x.placa) === nPlaca(placa) && nPlaca(placa));
   React.useEffect(() => { setSelIdx(null); }, [qHist, desde, hasta]);
   const [ab, setAb] = useState({ monto: '', codigo: '', prox: '', foto: null });
   const [honorarioDe, setHonorarioDe] = useState(null); // trabajo al que se le paga honorario
@@ -2375,7 +2410,7 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
   };
   const compartir = (x) => {
     // Comparte el informe completo en PDF (ficha + fotos + observaciones + pago)
-    if (taller && x.vehId) { compartirActaPDF(taller.id, { id: x.vehId, model: x.veh }, 'trabajo'); return; }
+    if (taller && x.vehId) { compartirActaPDF(taller.id, { id: x.vehId, model: x.veh, plate: x.placa, numOrden: x.numOrden, histId: x.id }, 'trabajo'); return; }
     const txt = 'TALLER ' + (taller ? taller.nombre : '') + '\nTrabajo: ' + x.trabajo + '\nVehículo: ' + x.veh + ' (' + x.placa + ')\nCliente: ' + x.cliente + '\nFecha: ' + x.fecha + '\nTotal: ' + cur + ' ' + (+x.total || 0) + '\nPagado: ' + cur + ' ' + (+x.pagado || 0) + '\nSaldo: ' + cur + ' ' + (+x.saldo || 0);
     Alert.alert('Resumen del trabajo', txt);
   };
@@ -2421,13 +2456,17 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
               <Text style={s.muted}>Total {cur} {(+item.total || 0).toLocaleString('es-VE')} · Pagado {cur} {(+item.pagado || 0).toLocaleString('es-VE')}</Text>
             </TouchableOpacity>
             <View style={s.ordBtnsWrap}>
-              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} activeOpacity={0.7} onPress={() => taller && item.vehId && abrirEnNavegador(taller.id, { id: item.vehId, model: item.veh }, 'trabajo')}>
+              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} activeOpacity={0.7} onPress={() => taller && item.vehId && abrirEnNavegador(taller.id, { id: item.vehId, model: item.veh, histId: item.id }, 'trabajo')}>
                 <Text style={s.ordBtnIc}>👁️</Text>
                 <Text style={[s.ordBtnT, { color: '#1D4ED8' }]}>Ver trabajo</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#E8F6EC', borderColor: '#B5E0C2' }]} activeOpacity={0.7} onPress={() => compartir(item)}>
                 <Text style={s.ordBtnIc}>📤</Text>
                 <Text style={[s.ordBtnT, { color: '#0F6E56' }]}>Compartir PDF</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#F1ECFF', borderColor: '#C9B8FA' }]} activeOpacity={0.7} onPress={() => setVehHist(item.placa)}>
+                <Text style={s.ordBtnIc}>🚗</Text>
+                <Text style={[s.ordBtnT, { color: '#5B3FC4' }]}>Historial del vehículo ({trabajosDe(item.placa).length})</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} activeOpacity={0.7} onPress={() => setHonorarioDe(item)}>
                 <Text style={s.ordBtnIc}>💵</Text>
@@ -2443,7 +2482,10 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
           </View>
           {h && (<ScrollView style={{ maxHeight: 470 }}>
             <Text style={s.muted}>{h.fecha} · {h.cliente} · {h.placa}</Text>
-            <Row k="Trabajo" v={h.trabajo} /><Row k="Técnico" v={h.mech} />
+            <Row k="Trabajo" v={h.trabajo} /><Row k="Técnico" v={h.mech + ((h.mechsExtra || []).length ? ' + ' + h.mechsExtra.join(', ') : '')} />
+            {h.numOrden ? <Row k="Orden" v={'OS' + String(h.numOrden).padStart(4, '0')} /> : null}
+            {(h.materiales || []).length ? <Text style={[s.label, { marginTop: 10 }]}>Repuestos y materiales</Text> : null}
+            {(h.materiales || []).map((m, i) => (<View key={i} style={{ flexDirection: 'row', paddingVertical: 5, borderBottomWidth: 1, borderColor: '#eef0f2' }}><Text style={{ flex: 1, fontSize: 12 }}>{m.nombre}{(+m.cant || 1) > 1 ? ' x' + m.cant : ''}</Text><Text style={{ fontWeight: '700' }}>{cur} {((+m.precio || 0) * (+m.cant || 1)).toLocaleString('es-VE')}</Text></View>))}
             <Row k="Total" v={cur + ' ' + (+h.total || 0).toLocaleString('es-VE')} />
             <Row k="Pagado" v={cur + ' ' + (+h.pagado || 0).toLocaleString('es-VE')} />
             <Row k="Saldo" v={cur + ' ' + (+h.saldo || 0).toLocaleString('es-VE')} />
@@ -2457,6 +2499,40 @@ function Historial({ data, guardar, cur, loading, recargar, pickFoto, taller, me
               <TouchableOpacity style={s.btn} onPress={registrarCuota}><Text style={s.btnT}>Registrar cuota</Text></TouchableOpacity>
             </View>)}
           </ScrollView>)}
+        </View></View>
+      </ModalKB>
+
+      <ModalKB visible={!!vehHist} transparent animationType="slide" onRequestClose={() => setVehHist(null)}>
+        <View style={s.modalWrap}><View style={s.modalCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <Text style={s.h}>🚗 Historial del vehículo</Text>
+            <TouchableOpacity onPress={() => setVehHist(null)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+          </View>
+          {vehHist ? (() => {
+            const lista = trabajosDe(vehHist);
+            const primero = lista[0] || {};
+            return (
+              <ScrollView style={{ maxHeight: 500 }}>
+                <Text style={s.muted}>{primero.veh} · {vehHist} · {lista.length} trabajo(s) realizados</Text>
+                {lista.map((x, i) => (
+                  <View key={x.id || i} style={{ borderWidth: 1, borderColor: '#e7e9ec', borderRadius: 12, padding: 12, marginTop: 10, backgroundColor: '#fff' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontWeight: '800', fontSize: 13.5 }}>📅 {x.fecha}{x.numOrden ? ' · OS' + String(x.numOrden).padStart(4, '0') : ''}</Text>
+                      <Text style={{ fontWeight: '700', fontSize: 13 }}>{cur} {(+x.total || 0).toLocaleString('es-VE')}</Text>
+                    </View>
+                    <Text style={{ fontSize: 13, marginTop: 4 }}>🔧 {x.trabajo}</Text>
+                    <Text style={s.muted}>Técnico: {x.mech || '—'}{(x.mechsExtra || []).length ? ' + ' + x.mechsExtra.join(', ') : ''} · Cliente: {x.cliente}</Text>
+                    {(x.materiales || []).length ? <Text style={s.muted}>🔩 {x.materiales.map((m) => m.nombre).join(', ')}</Text> : null}
+                    <Text style={s.muted}>{(x.advances || []).length} avance(s) registrados</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                      <TouchableOpacity style={[s.act, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} onPress={() => taller && x.vehId && abrirEnNavegador(taller.id, { id: x.vehId, model: x.veh, histId: x.id }, 'trabajo')}><Text style={[s.actT, { color: '#1D4ED8' }]}>👁 Ver trabajo</Text></TouchableOpacity>
+                      <TouchableOpacity style={[s.act, { backgroundColor: '#E8F6EC', borderColor: '#B5E0C2' }]} onPress={() => compartir(x)}><Text style={[s.actT, { color: '#0F6E56' }]}>📤 PDF</Text></TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            );
+          })() : null}
         </View></View>
       </ModalKB>
 
@@ -2540,7 +2616,7 @@ function AvancesModal({ item, close, taller, data, guardar }) {
       const notifs = [...(data.notifs || []), { owner: item.owner, veh: item.model, text: esAt ? '⚠️ Se requiere tu atención: ' + (avsOriginal[idx].m || '') : '🔧 ' + avsOriginal[idx].t + (avsOriginal[idx].m ? ' — ' + avsOriginal[idx].m : ''), time: 'ahora', read: false, atencion: esAt }];
       await guardar({ ...data, vehicles, notifs });
       setNotificadosLocal((prev) => ({ ...prev, [idx]: true }));
-      Alert.alert('✅ Notificado', 'El cliente ya puede ver este avance.');
+      Alert.alert('✅ Notificado', 'El cliente ya puede ver este avance' + (Array.isArray(avsOriginal[idx].fotos) && avsOriginal[idx].fotos.length > 1 ? ' con sus ' + avsOriginal[idx].fotos.length + ' fotos.' : '.'));
     } catch (e) {
       Alert.alert('No se pudo notificar', (e && e.message) || 'Intenta de nuevo.');
     } finally {
@@ -2562,12 +2638,12 @@ function AvancesModal({ item, close, taller, data, guardar }) {
                 <View style={{ flex: 1 }}>
                   <Text style={s.avTit}>{a.t}</Text>
                   <Text style={s.avSub}>{a.m}{a.ago ? ' · ' + a.ago : ''}</Text>
-                  {a.foto ? (
-                    <TouchableOpacity onPress={() => setFoto(a.foto)}>
-                      <Image source={{ uri: a.foto }} style={s.avImg} />
-                      <Text style={s.avVer}>👁 Toca para ampliar</Text>
+                  {((Array.isArray(a.fotos) && a.fotos.length) ? a.fotos : (a.foto ? [a.foto] : [])).map((u, fi, arr) => (
+                    <TouchableOpacity key={fi} onPress={() => setFoto(u)}>
+                      <Image source={{ uri: u }} style={s.avImg} />
+                      <Text style={s.avVer}>👁 Toca para ampliar{arr.length > 1 ? ' (' + (fi + 1) + '/' + arr.length + ')' : ''}</Text>
                     </TouchableOpacity>
-                  ) : null}
+                  ))}
                   {a.video ? (
                     <TouchableOpacity onPress={() => a.video && Linking.openURL(a.video).catch(() => Alert.alert('No se pudo abrir', 'Intenta de nuevo.'))}>
                       <View>
@@ -2586,11 +2662,11 @@ function AvancesModal({ item, close, taller, data, guardar }) {
                       {a.autorizado ? '✓ Autorizado por el cliente' : '✕ Denegado por el cliente'}
                     </Text>
                   ) : null}
-                  {a.pendienteRevision && !notificadosLocal[a._idx] ? (
+                  {(a.pendienteRevision || (a.notificadoCliente !== true && a.type !== 'recep')) && !notificadosLocal[a._idx] ? (
                     <TouchableOpacity style={[s.act, { backgroundColor: '#fdf3e0', marginTop: 6, alignSelf: 'flex-start' }, notificando && { opacity: 0.6 }]} disabled={notificando} onPress={() => notificar(a._idx)}>
-                      <Text style={[s.actT, { color: '#b45309' }]}>{notificando ? 'Enviando…' : (a.type === 'atencion' ? '⚠️ Solicitar autorización al cliente' : '🔔 Notificar al cliente')}</Text>
+                      <Text style={[s.actT, { color: '#b45309' }]}>{notificando ? 'Enviando…' : (a.type === 'atencion' ? '⚠️ Solicitar autorización al cliente' : '🔔 Notificar al cliente' + (((Array.isArray(a.fotos) && a.fotos.length > 1)) ? ' (' + a.fotos.length + ' fotos)' : ''))}</Text>
                     </TouchableOpacity>
-                  ) : (a.notificadoCliente || notificadosLocal[a._idx]) ? (
+                  ) : (a.notificadoCliente === true || notificadosLocal[a._idx]) ? (
                     <View style={{ backgroundColor: '#e8f6ec', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 6 }}>
                       <Text style={{ color: '#0F6E56', fontWeight: '700', fontSize: 11 }}>✅ Visible para el cliente</Text>
                     </View>
@@ -3054,6 +3130,27 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
   });
   const set = (k, v) => setF((o) => ({ ...o, [k]: v }));
   const cfgMerge = { ...cfg, especialidades: espOpts, marcas: marOpts };
+  // Repuestos y materiales usados en la reparación (se cobran junto con el servicio y quedan guardados para reutilizarlos)
+  const [mats, setMats] = useState([]); // [{ nombre, precio, cant }]
+  const [matNom, setMatNom] = useState('');
+  const [matPrecio, setMatPrecio] = useState('');
+  const [matCant, setMatCant] = useState('1');
+  const catalogoMat = (data.materiales || []).filter((m) => m && m.nombre);
+  const totalMats = mats.reduce((a, m) => a + (+m.precio || 0) * (+m.cant || 1), 0);
+  const agregarMaterial = () => {
+    const nombre = matNom.trim();
+    if (!nombre) { Alert.alert('Falta el detalle', 'Escribe qué repuesto o material usaste.'); return; }
+    const precio = +matPrecio || 0;
+    const cant = Math.max(1, +matCant || 1);
+    setMats((prev) => [...prev, { nombre, precio, cant }]);
+    // Se guarda en el catálogo (nuevo o con el precio actualizado) para usarlo en otros vehículos
+    const cat = data.materiales || [];
+    const yaEsta = cat.find((m) => String(m.nombre).trim().toLowerCase() === nombre.toLowerCase());
+    const nuevoCat = yaEsta ? cat.map((m) => (m.id === yaEsta.id ? { ...m, precio } : m)) : [...cat, { id: Date.now(), nombre, precio }];
+    guardar({ ...data, materiales: nuevoCat });
+    setMatNom(''); setMatPrecio(''); setMatCant('1');
+  };
+  const usarDelCatalogo = (m) => setMats((prev) => [...prev, { nombre: m.nombre, precio: +m.precio || 0, cant: 1 }]);
 
   const crearCuenta = async (rol) => {
     // Crea (POST) o actualiza (PUT) las credenciales de acceso en el backend, según si es una
@@ -3134,17 +3231,28 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
 
   const confirmarPago = () => {
     const v = item; const now = new Date(); const fecha = now.toISOString().slice(0, 10);
-    let pago;
+    let pago; let montoServicio;
     if (f.modo === 'completo') {
-      const monto = +f.monto; if (!monto) { Alert.alert('Falta', 'Monto.'); return; }
+      montoServicio = +f.monto || 0;
+      const monto = montoServicio + totalMats; if (!monto) { Alert.alert('Falta', 'Monto del servicio.'); return; }
       pago = { tipoPago: 'completo', total: monto, pagado: monto, cuotas: 1, cuotasPagadas: 1, montoCuota: 0, proximoPago: '', pagos: [{ n: 1, monto, codigo: f.codigo, fecha, fechaISO: fecha, foto: f.foto }] };
     } else {
-      const partes = +f.partes, total = +f.total, ahora = +f.ahora;
+      const partes = +f.partes, ahora = +f.ahora;
+      montoServicio = +f.total || 0;
+      const total = montoServicio + totalMats;
       if (!partes || partes < 2 || !total || !ahora) { Alert.alert('Falta', 'Partes (mín. 2), total y abono.'); return; }
       const montoCuota = Math.max(0, total - ahora) / (partes - 1);
       pago = { tipoPago: 'partes', total, pagado: ahora, cuotas: partes, cuotasPagadas: 1, montoCuota, proximoPago: f.prox, pagos: [{ n: 1, monto: ahora, codigo: f.codigo, fecha, fechaISO: fecha, foto: f.foto }] };
     }
-    const hist = { id: Date.now(), vehId: v.id, fecha: now.toLocaleDateString('es-VE'), fechaISO: fecha, cliente: v.owner, veh: v.model, placa: v.plate, trabajo: v.motivo, mech: v.mech || '—', total: pago.total, pagado: pago.pagado, saldo: Math.max(0, pago.total - pago.pagado), tipoPago: pago.tipoPago, cuotas: pago.cuotas, cuotasPagadas: pago.cuotasPagadas, montoCuota: pago.montoCuota, proximoPago: pago.proximoPago, pagos: pago.pagos, damages: v.recepDamages || [], recepcion: v.recepcion || null };
+    // Cada trabajo queda guardado COMPLETO en el historial (técnico, fecha, avances con fotos, acta de recepción,
+    // repuestos y materiales), aunque el mismo vehículo vuelva después por otro trabajo.
+    const hist = {
+      id: Date.now(), vehId: v.id, fecha: now.toLocaleDateString('es-VE'), fechaISO: fecha, cliente: v.owner, veh: v.model, placa: v.plate, trabajo: v.motivo, mech: v.mech || '—',
+      mechsExtra: v.mechsExtra || [], numOrden: v.numOrden || (v.recepcion && v.recepcion.numOrden) || null, ingreso: v.ingreso || '',
+      total: pago.total, pagado: pago.pagado, saldo: Math.max(0, pago.total - pago.pagado), tipoPago: pago.tipoPago, cuotas: pago.cuotas, cuotasPagadas: pago.cuotasPagadas, montoCuota: pago.montoCuota, proximoPago: pago.proximoPago, pagos: pago.pagos,
+      montoServicio, materiales: mats.map((m) => ({ nombre: m.nombre, precio: +m.precio || 0, cant: +m.cant || 1 })), totalMateriales: totalMats,
+      damages: v.recepDamages || [], lados: v.recepLados || [], recepcion: v.recepcion || null, advances: v.advances || [],
+    };
     const vs = (data.vehicles || []).map((x) => (x.id === v.id ? { ...x, status: 'term', progress: 100, cost: pago.total, cerrada: true } : x));
     guardar({ ...data, vehicles: vs, history: [hist, ...(data.history || [])] });
     close(); Alert.alert('Listo', 'Pago registrado. La orden pasó a Trabajos realizados.');
@@ -3243,15 +3351,48 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
                 {[['completo', 'Completo'], ['partes', 'Por partes']].map(([k, l]) => (<TouchableOpacity key={k} style={[s.pillBtn, f.modo === k && s.pillBtnOn]} onPress={() => set('modo', k)}><Text style={[s.pillBtnT, f.modo === k && { color: '#16191d' }]}>{l}</Text></TouchableOpacity>))}
               </View>
               {f.modo === 'completo' ? (
-                <><Text style={s.label}>Monto total ({cur})</Text><TextInput style={s.input} value={f.monto} onChangeText={(v) => set('monto', v)} keyboardType="numeric" /></>
+                <><Text style={s.label}>Pago del servicio / mano de obra ({cur})</Text><TextInput style={s.input} value={f.monto} onChangeText={(v) => set('monto', v)} keyboardType="numeric" /></>
               ) : (
                 <>
                   <Text style={s.label}>N.º de partes</Text><TextInput style={s.input} value={f.partes} onChangeText={(v) => set('partes', v)} keyboardType="numeric" />
-                  <Text style={s.label}>Monto total ({cur})</Text><TextInput style={s.input} value={f.total} onChangeText={(v) => set('total', v)} keyboardType="numeric" />
+                  <Text style={s.label}>Servicio / mano de obra ({cur}) — sin repuestos</Text><TextInput style={s.input} value={f.total} onChangeText={(v) => set('total', v)} keyboardType="numeric" />
                   <Text style={s.label}>Paga ahora ({cur})</Text><TextInput style={s.input} value={f.ahora} onChangeText={(v) => set('ahora', v)} keyboardType="numeric" />
                   <Text style={s.label}>Próximo pago</Text><TextInput style={s.input} value={f.prox} onChangeText={(v) => set('prox', v)} placeholder="2026-08-01" />
                 </>
               )}
+              <View style={s.sep}><Text style={s.sepT}>🔩 Repuestos y materiales usados en la reparación</Text></View>
+              <Text style={{ fontSize: 11.5, color: '#6b7480', marginTop: 4 }}>Describe el detalle y el precio. Quedan guardados para usarlos en otros vehículos y aparecen en el acta.</Text>
+              {catalogoMat.length ? (
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#3a4048', marginBottom: 6 }}>Guardados (toca para agregar):</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {catalogoMat.map((m) => (
+                      <TouchableOpacity key={m.id} onPress={() => usarDelCatalogo(m)} style={{ backgroundColor: '#FFF6D6', borderWidth: 1, borderColor: '#F5B700', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 11 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#8a6200' }}>{m.nombre}{+m.precio ? ' · ' + cur + ' ' + (+m.precio).toLocaleString('es-VE') : ''}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {mats.map((m, i) => (
+                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef0f2' }}>
+                  <Text style={{ flex: 1, fontSize: 13 }}>{m.nombre}{(+m.cant || 1) > 1 ? ' x' + m.cant : ''}</Text>
+                  <Text style={{ fontWeight: '700', fontSize: 13 }}>{cur} {((+m.precio || 0) * (+m.cant || 1)).toLocaleString('es-VE')}</Text>
+                  <TouchableOpacity onPress={() => setMats((prev) => prev.filter((_, k) => k !== i))}><Text style={{ color: '#dc2626', fontWeight: '800', fontSize: 16 }}>✕</Text></TouchableOpacity>
+                </View>
+              ))}
+              <Text style={s.label}>Detalle del repuesto o material</Text>
+              <TextInput style={s.input} value={matNom} onChangeText={setMatNom} placeholder="Ej. Pastillas de freno delanteras" />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1 }}><Text style={s.label}>Precio ({cur})</Text><TextInput style={s.input} value={matPrecio} onChangeText={setMatPrecio} keyboardType="numeric" placeholder="0" /></View>
+                <View style={{ width: 90 }}><Text style={s.label}>Cant.</Text><TextInput style={s.input} value={matCant} onChangeText={setMatCant} keyboardType="numeric" /></View>
+              </View>
+              <TouchableOpacity style={[s.pick, { marginTop: 10 }]} onPress={agregarMaterial}><Text style={s.pickT}>＋ Registrar repuesto / material</Text></TouchableOpacity>
+              <View style={{ backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12, marginTop: 12 }}>
+                <Row k="Servicio" v={cur + ' ' + ((f.modo === 'completo' ? +f.monto : +f.total) || 0).toLocaleString('es-VE')} />
+                <Row k="Repuestos y materiales" v={cur + ' ' + totalMats.toLocaleString('es-VE')} />
+                <Row k="TOTAL A COBRAR" v={cur + ' ' + (((f.modo === 'completo' ? +f.monto : +f.total) || 0) + totalMats).toLocaleString('es-VE')} />
+              </View>
               <Text style={s.label}>Código</Text><TextInput style={s.input} value={f.codigo} onChangeText={(v) => set('codigo', v)} />
               <TouchableOpacity style={s.pick} onPress={() => pickFoto((u) => set('foto', u))}><Text style={s.pickT}>{f.foto ? 'Vaucher listo ✓' : 'Adjuntar vaucher'}</Text></TouchableOpacity>
             </>)}

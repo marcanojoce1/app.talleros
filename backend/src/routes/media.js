@@ -77,7 +77,14 @@ async function migrarFotosEstado(data, max = 12) {
     for (const a of (v && v.advances) || []) {
       if (n >= max) return n;
       if (a && typeof a.foto === 'string' && a.foto.startsWith('data:image/') && a.foto.length > 20000) {
-        try { const url = await subirBase64(a.foto); if (url) { a.foto = url; n++; } } catch (e) { console.error('migrar foto:', e.message); }
+        try { const url = await subirBase64(a.foto); if (url) { if (Array.isArray(a.fotos) && a.fotos[0] === a.foto) a.fotos[0] = url; a.foto = url; n++; } } catch (e) { console.error('migrar foto:', e.message); }
+      }
+      if (a && Array.isArray(a.fotos)) {
+        for (let i = 0; i < a.fotos.length && n < max; i++) {
+          if (typeof a.fotos[i] === 'string' && a.fotos[i].startsWith('data:image/') && a.fotos[i].length > 20000) {
+            try { const url = await subirBase64(a.fotos[i]); if (url) { a.fotos[i] = url; n++; } } catch (e) { console.error('migrar foto:', e.message); }
+          }
+        }
       }
     }
   }

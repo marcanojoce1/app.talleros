@@ -12,6 +12,7 @@ module.exports = ({ config }) => {
     // versionCode de Google Play: sube solo con build-play.ps1 (cada subida a Play debe llevar un número mayor)
     let versionCode = 1;
     try { versionCode = JSON.parse(fs.readFileSync(path.join(__dirname, 'play-version.json'), 'utf8')).versionCode || 1; } catch (e) { /* primera vez */ }
+    out.extra = { ...out.extra, versionCode };
     out.android = {
       ...(config.android || {}),
       versionCode,

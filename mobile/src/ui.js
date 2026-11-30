@@ -212,30 +212,43 @@ export function FirmaVista({ trazos, alto = 70 }) {
 }
 
 /* ================= DESLIZADOR DE AVANCE (0-100%) ================= */
-export function ProgressSlider({ value, onChange }) {
+export function ProgressSlider({ value, onChange, onComplete, quick = true }) {
   const [w, setW] = useState(0);
   const pct = Math.max(0, Math.min(100, value || 0));
-  const set = (x) => { if (!w) return; onChange(Math.round(Math.max(0, Math.min(1, x / w)) * 100)); };
+  const wRef = useRef(0);
+  const vRef = useRef(pct);
+  const startV = useRef(0);
+  const cbs = useRef({});
+  cbs.current = { onChange, onComplete };
+  vRef.current = pct;
+  const aplicar = (v) => { const x = Math.round(Math.max(0, Math.min(100, v))); vRef.current = x; if (cbs.current.onChange) cbs.current.onChange(x); };
+  const terminar = () => { if (cbs.current.onComplete) cbs.current.onComplete(vRef.current); };
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e) => set(e.nativeEvent.locationX),
-      onPanResponderMove: (e) => set(e.nativeEvent.locationX),
+      onPanResponderTerminationRequest: () => false, // que el scroll de la pantalla no le quite el gesto
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: (e) => { if (wRef.current) aplicar((e.nativeEvent.locationX / wRef.current) * 100); startV.current = vRef.current; },
+      onPanResponderMove: (e, g) => { if (wRef.current) aplicar(startV.current + (g.dx / wRef.current) * 100); },
+      onPanResponderRelease: terminar,
+      onPanResponderTerminate: terminar,
     })
   ).current;
   return (
     <View>
-      <View style={d.sliderTrack} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}>
-        <View style={d.sliderBase} />
-        <View style={[d.sliderFill, { width: pct + '%' }]} />
-        <View style={[d.sliderKnob, { left: `${pct}%` }]} />
+      <View style={[d.sliderTrack, { height: 44 }]} onLayout={(e) => { wRef.current = e.nativeEvent.layout.width; setW(e.nativeEvent.layout.width); }} {...pan.panHandlers}>
+        <View style={d.sliderBase} pointerEvents="none" />
+        <View style={[d.sliderFill, { width: pct + '%' }]} pointerEvents="none" />
+        <View style={[d.sliderKnob, { left: `${pct}%` }]} pointerEvents="none" />
       </View>
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-        {[25, 50, 75, 100].map((p) => (
-          <TouchableOpacity key={p} style={d.qbtn} onPress={() => onChange(p)}><Text style={d.qbtnT}>{p}%</Text></TouchableOpacity>
-        ))}
-      </View>
+      {quick ? (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          {[25, 50, 75, 100].map((p) => (
+            <TouchableOpacity key={p} style={d.qbtn} onPress={() => { aplicar(p); terminar(); }}><Text style={d.qbtnT}>{p}%</Text></TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -488,7 +501,11 @@ export function AjustesModal({ visible, onClose, onCerrarSesion }) {
           <View style={aj.fila}><Text style={aj.k}>Build</Text><Text style={aj.v}>{BUILD_VISIBLE}</Text></View>
           <View style={aj.fila}><Text style={aj.k}>Sistema</Text><Text style={aj.v}>{Platform.OS === 'android' ? 'Android' : Platform.OS}</Text></View>
 
-          {ES_PLAY ? null : (
+          {ES_PLAY ? (
+            <TouchableOpacity style={aj.actualizar} onPress={() => Linking.openURL('market://details?id=com.talleros.app').catch(() => Linking.openURL('https://play.google.com/store/apps/details?id=com.talleros.app').catch(() => {}))}>
+              <Text style={aj.actualizarT}>🔄 Buscar actualización en Play Store</Text>
+            </TouchableOpacity>
+          ) : (
           <TouchableOpacity style={[aj.actualizar, buscando && { opacity: 0.6 }]} disabled={buscando || bajando} onPress={buscarActualizacion}>
             <Text style={aj.actualizarT}>{buscando ? 'Buscando…' : '🔄 Buscar actualización'}</Text>
           </TouchableOpacity>

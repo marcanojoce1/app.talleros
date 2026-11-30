@@ -59,7 +59,7 @@ app.get('/api/version', (req, res) => {
   // Si el JSON no trae URL de APK, se asume /apk/talleros.apk
   const host = req.protocol + '://' + req.get('host');
   const apkUrl = v.apk ? (v.apk.startsWith('http') ? v.apk : host + v.apk) : (host + '/apk/talleros.apk');
-  res.json({ appVersion: v.appVersion, appBuild: v.appBuild, apk: apkUrl, notas: v.notas || '' });
+  res.json({ appVersion: v.appVersion, appBuild: v.appBuild, apk: apkUrl, notas: v.notas || '', playBuild: Number(v.playBuild) || 0, playNotas: v.playNotas || '' });
 });
 
 // API
