@@ -8,6 +8,12 @@ module.exports = ({ config }) => {
   const out = { ...config, extra: { ...(config.extra || {}), variant: esPlay ? 'play' : 'interna' } };
   out.plugins = [...(config.plugins || []), './plugins/withGradleMemoria.js'];
 
+  // Variante de PRUEBA: se instala al lado de la app real (otro paquete), sin desinstalar nada.
+  if (process.env.APP_VARIANT === 'prueba') {
+    out.name = 'TallerOS Prueba';
+    out.android = { ...(config.android || {}), package: 'com.talleros.app.prueba' };
+  }
+
   if (esPlay) {
     // versionCode de Google Play: sube solo con build-play.ps1 (cada subida a Play debe llevar un número mayor)
     let versionCode = 1;

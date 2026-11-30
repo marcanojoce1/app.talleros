@@ -2654,9 +2654,20 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
    <div class="kv"><span class="k">Ingreso</span><span class="vv">${fmtDate(v.ingreso)} · <b style="color:${d>5?'var(--red)':'var(--amber)'}">${d} día${d===1?'':'s'}</b> en taller</span></div>
    <div class="kv"><span class="k">Avance</span><span class="vv">${v.progress}%</span></div>
    <div class="kv"><span class="k">Costo</span><span class="vv" style="color:var(--green)">${curSym()} ${(v.cost||0).toLocaleString('es-VE')}</span></div>
-   <h3 style="font-size:14px;margin:14px 0 8px">Cambiar estado de la orden</h3>
+   ${(!v.cerrada&&(v.status==='rep'||v.status==='wait'))?`<h3 style="font-size:14px;margin:14px 0 8px">Gestión del trabajo</h3>
+   <div class="noprint" style="background:#f7f9fb;border:1px solid var(--line);border-radius:12px;padding:12px 14px">
+     <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:6px"><span>Avance del trabajo</span><span id="gtPct">${v.progress||0}%</span></div>
+     <input type="range" min="0" max="100" step="5" value="${v.progress||0}" style="width:100%" oninput="document.getElementById('gtPct').textContent=this.value+'%'" onchange="gtProgreso(${id},+this.value)">
+     <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+       <button class="wbtn wbtn-p" style="justify-content:center" onclick="gtAvance(${id})">📷 Añadir avance (fotos, video o nota)</button>
+       <button class="wbtn wbtn-g" style="justify-content:center;color:var(--amber)" onclick="gtAdicional(${id})">⚠ Reportar adicional</button>
+       <button class="wbtn wbtn-d" style="justify-content:center;background:#16a34a;border-color:#16a34a" onclick="orderAction(${id},'term')">✅ Trabajo culminado / terminado</button>
+     </div>
+   </div>
+   <h3 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted)">Otras acciones</h3>
+   <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${ORDER_ACTIONS.filter(a=>a[0]==='wait'||a[0]==='reprog'||a[0]==='dev').map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${lbl}</button>`).join('')}</div>`:`<h3 style="font-size:14px;margin:14px 0 8px">Cambiar estado de la orden</h3>
    <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${ORDER_ACTIONS.map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${(code==='rep'&&v.status==='rep')?'En reparación':lbl}</button>`).join('')}</div>
-   <div class="noprint" style="font-size:11px;color:var(--muted);margin-top:6px">Al marcar <b>Terminado</b> o <b>Devolución</b>, la orden pasa a Trabajos realizados.</div>
+   <div class="noprint" style="font-size:11px;color:var(--muted);margin-top:6px">Al marcar <b>Terminado</b> o <b>Devolución</b>, la orden pasa a Trabajos realizados.</div>`}
    <h3 style="font-size:14px;margin:16px 0 8px">Movimientos</h3>${adv}
    <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
      <button class="wbtn wbtn-p" style="flex:1;justify-content:center" onclick="abrirActaConAvancesPDF(${id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Acta imprimible (PDF)</button>
@@ -2664,6 +2675,41 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
      <button class="wbtn wbtn-g" onclick="showActa(${id})">Ver acta</button>
    </div>`;
 }
+
+/* ===== Gestión del trabajo (web) — igual que la app del mecánico ===== */
+function gtProgreso(id,p){const v=veh(id);v.progress=p;if(v.status==='wait')v.status='rep';
+  v.advances.push({id:Date.now()+Math.random(),t:'Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:false});
+  persistNow();renderWeb();toast('Avance guardado: '+p+'%');}
+function gtAvance(id){const v=veh(id);window._gtFotos=[];
+  document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">AÑADIR AVANCE</div><h2>${v.model} · ${v.plate}</h2></div>`;
+  document.getElementById('modalB').innerHTML=`<div class="fld"><label>Título</label><input id="gtT" placeholder="Ej: Cambio de pastillas"></div>
+   <div class="fld"><label>Nota</label><textarea id="gtM" rows="3" placeholder="Detalle del avance"></textarea></div>
+   <div class="fld"><label>Fotos (puedes elegir varias; se envían juntas como un solo avance)</label><input id="gtF" type="file" accept="image/*" multiple onchange="gtLeerFotos()"></div>
+   <div id="gtPrev" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
+   <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:8px 0"><input type="checkbox" id="gtN" checked> 🔔 Notificar este avance al cliente</label>
+   <button class="wbtn wbtn-d" style="width:100%;justify-content:center" onclick="gtGuardarAvance(${id})">Guardar avance</button>`;
+  document.getElementById('modal').classList.add('on');}
+function gtLeerFotos(){const fs=[...document.getElementById('gtF').files];window._gtFotos=[];const prev=document.getElementById('gtPrev');prev.innerHTML='';
+  fs.forEach(f=>{if(f.size>4*1024*1024){toast('Una foto pesa más de 4MB y se omitió');return;}const r=new FileReader();r.onload=()=>{window._gtFotos.push(r.result);prev.innerHTML+=`<img src="${r.result}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`;};r.readAsDataURL(f);});}
+function gtGuardarAvance(id){const v=veh(id);const t=(document.getElementById('gtT').value||'').trim();const m=(document.getElementById('gtM').value||'').trim();const fotos=(window._gtFotos||[]).slice();
+  if(!t&&!m&&!fotos.length){toast('Escribe un título, una nota o agrega fotos');return;}
+  const notif=document.getElementById('gtN').checked;
+  const a={id:Date.now()+Math.random(),t:t||(fotos.length?'Fotos del trabajo':'Nota del trabajo'),m:m||(v.mech||'Administración'),type:fotos.length?'foto':'nota',ago:'ahora',notificadoCliente:notif,pendienteRevision:false};
+  if(fotos.length){a.foto=fotos[0];a.fotos=fotos;}
+  v.advances.push(a);
+  if(notif)store.notifs.push({owner:v.owner,veh:v.model,text:'🔧 '+a.t+(a.m?' — '+a.m:''),time:'ahora',read:false});
+  closeModal();persistNow();renderWeb();openOrder(id,{recienGuardado:true});toast(notif?'Avance guardado y notificado ✓':'Avance guardado (interno)');}
+function gtAdicional(id){const v=veh(id);
+  document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">TRABAJO ADICIONAL</div><h2>${v.model} · ${v.plate}</h2></div>`;
+  document.getElementById('modalB').innerHTML=`<div class="fld"><label>Descripción del trabajo adicional</label><textarea id="gtAd" rows="3"></textarea></div>
+   <div class="fld"><label>Costo estimado (${curSym()})</label><input id="gtAdC" type="number" placeholder="0.00"></div>
+   <button class="wbtn wbtn-d" style="width:100%;justify-content:center" onclick="gtEnviarAdicional(${id})">Enviar al cliente para autorizar</button>`;
+  document.getElementById('modal').classList.add('on');}
+function gtEnviarAdicional(id){const v=veh(id);const d=(document.getElementById('gtAd').value||'').trim();const c=+(document.getElementById('gtAdC').value)||0;if(!d){toast('Describe el trabajo adicional');return;}
+  const txt=d+(c?' · '+curSym()+' '+c:'');
+  v.advances.push({id:Date.now()+Math.random(),t:'⚠️ Requiere autorización del cliente',m:txt,type:'atencion',ago:'ahora',notificadoCliente:true,pendienteRevision:false});
+  store.notifs.push({owner:v.owner,veh:v.model,text:'⚠️ Se requiere tu atención: '+txt,time:'ahora',read:false,atencion:true});
+  closeModal();persistNow();renderWeb();openOrder(id,{recienGuardado:true});toast('Enviado al cliente ✓');}
 function orderAction(id,code){const v=veh(id);
   if(v.status===code&&code!=='term'){closeModal();return;}
   if(code==='term'){openPagoModal(id);return;}
@@ -2760,22 +2806,34 @@ function confirmarAsignarTecnico(id){
 function openPagoModal(id){const v=veh(id);
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">PAGO DEL SERVICIO</div><h2>${v.model} · ${v.plate}</h2></div>`;
   document.getElementById('modalB').innerHTML=`<div class="fld"><label>Tipo de pago</label><div class="wsev" id="pgTipo"><button class="on" data-t="completo" onclick="pgTipo(this,'completo')">Completo</button><button data-t="partes" onclick="pgTipo(this,'partes')">Por partes</button></div></div><div id="pgBody"></div>`;
-  window._pgTipo='completo';window._pgVeh=id;window._pgFoto=null;pgRenderBody();document.getElementById('modal').classList.add('on');
+  window._pgTipo='completo';window._pgVeh=id;window._pgFoto=null;window._pgMats=[];pgRenderBody();document.getElementById('modal').classList.add('on');
 }
+
+function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(+m.precio||0)*(+m.cant||1),0);
+  return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#f7f9fb"><div style="font-weight:700;font-size:13px;margin-bottom:8px">🔩 Repuestos y materiales usados en la reparación</div>
+   ${L.map((m,i)=>`<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:4px 0"><span style="flex:1">${m.nombre} ×${m.cant}</span><b>${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</b><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales agregados.</div>'}
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="pmN" list="pmCat" placeholder="Detalle" style="flex:2;min-width:140px" oninput="pmAuto()"><datalist id="pmCat">${cat.map(c=>`<option value="${String(c.nombre).replace(/"/g,'&quot;')}">`).join('')}</datalist><input id="pmP" type="number" placeholder="Precio" style="width:90px"><input id="pmC" type="number" value="1" min="1" style="width:60px"><button class="wbtn wbtn-p" onclick="pgMatAdd()">＋</button></div>
+   <div style="font-size:12.5px;margin-top:8px">Total materiales: <b>${cur} ${tot.toLocaleString('es-VE')}</b> · Se guardan para usarlos en otros carros.</div></div>`;}
+function pmAuto(){const n=(document.getElementById('pmN').value||'').trim().toLowerCase();const c=(store.materiales||[]).find(x=>String(x.nombre).toLowerCase()===n);if(c)document.getElementById('pmP').value=c.precio;}
+function pgMatAdd(){const n=(document.getElementById('pmN').value||'').trim();const p=+document.getElementById('pmP').value||0;const c=+document.getElementById('pmC').value||1;if(!n){toast('Escribe el detalle');return;}
+  window._pgMats.push({nombre:n,precio:p,cant:c});if(!store.materiales)store.materiales=[];const ex=store.materiales.find(x=>String(x.nombre).toLowerCase()===n.toLowerCase());if(ex)ex.precio=p;else store.materiales.push({id:Date.now(),nombre:n,precio:p});
+  persistData();pgRenderBody();}
+function pgMatDel(i){window._pgMats.splice(i,1);pgRenderBody();}
 function pgTipo(b,t){document.querySelectorAll('#pgTipo button').forEach(x=>x.classList.remove('on'));b.classList.add('on');window._pgTipo=t;pgRenderBody();}
 function pgRenderBody(){const cur=curSym();const now=new Date();const fecha=now.toISOString().slice(0,10);const hora=now.toTimeString().slice(0,5);const t=window._pgTipo;
   const comun=`<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:130px"><label>Código de pago</label><input id="pgCod"></div><div class="fld" style="width:130px"><label>Fecha</label><input id="pgFecha" type="date" value="${fecha}"></div><div class="fld" style="width:110px"><label>Hora</label><input id="pgHora" type="time" value="${hora}"></div></div><div class="fld"><label>Vaucher / foto del pago</label><input id="pgFotoInp" type="file" accept="image/*" onchange="pgLeerFoto()"></div><div id="pgPrev" style="font-size:11px;color:var(--muted)"></div>`;
   let esp;
-  if(t==='completo'){esp=`<div class="fld"><label>Monto total (${cur})</label><input id="pgMonto" type="number" placeholder="0.00"></div>`;}
+  if(t==='completo'){esp=`<div class="fld"><label>Servicio / mano de obra, sin repuestos (${cur})</label><input id="pgMonto" type="number" placeholder="0.00"></div>`;}
   else{esp=`<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:120px"><label>N.º de partes</label><input id="pgPartes" type="number" min="2" value="3" oninput="pgCalc()"></div><div class="fld" style="flex:1;min-width:120px"><label>Monto total (${cur})</label><input id="pgTotal" type="number" placeholder="0.00" oninput="pgCalc()"></div></div><div style="display:flex;gap:10px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:120px"><label>Paga ahora (${cur})</label><input id="pgAhora" type="number" placeholder="0.00" oninput="pgCalc()"></div><div class="fld" style="flex:1;min-width:120px"><label>Próximo pago</label><input id="pgProx" type="date"></div></div><div id="pgResumen" style="font-size:12px;color:var(--muted);background:var(--canvas);border-radius:10px;padding:10px"></div>`;}
-  document.getElementById('pgBody').innerHTML=esp+comun+`<button class="wbtn wbtn-d" style="width:100%;justify-content:center;margin-top:14px" onclick="confirmPago()">Enviar pago y finalizar</button>`;
-  if(t==='partes')pgCalc();
+  const _sv={};document.querySelectorAll('#pgBody input:not([type=file])').forEach(e=>{if(e.id&&!/^pm/.test(e.id))_sv[e.id]=e.value;});document.getElementById('pgBody').innerHTML=esp+pgMatsHtml()+comun+`<button class="wbtn wbtn-d" style="width:100%;justify-content:center;margin-top:14px" onclick="confirmPago()">Enviar pago y finalizar</button>`;
+  Object.keys(_sv).forEach(k=>{const e=document.getElementById(k);if(e)e.value=_sv[k];});if(t==='partes')pgCalc();
 }
 function pgLeerFoto(){const f=document.getElementById('pgFotoInp').files[0];if(!f)return;if(f.size>1.5*1024*1024){toast('Foto muy pesada (máx 1.5MB)');return;}const r=new FileReader();r.onload=()=>{window._pgFoto=r.result;document.getElementById('pgPrev').innerHTML='Vaucher listo ✓';};r.readAsDataURL(f);}
 function pgCalc(){const cur=curSym();const partes=+((document.getElementById('pgPartes')||{}).value)||0;const total=+((document.getElementById('pgTotal')||{}).value)||0;const ahora=+((document.getElementById('pgAhora')||{}).value)||0;const r=document.getElementById('pgResumen');if(!r)return;const restante=Math.max(0,total-ahora);const cuotasRest=Math.max(0,partes-1);const porCuota=cuotasRest>0?restante/cuotasRest:0;r.innerHTML=`Abono inicial: <b>${cur} ${ahora.toLocaleString('es-VE')}</b> · Restante: <b>${cur} ${restante.toLocaleString('es-VE')}</b>${cuotasRest>0?` dividido en ${cuotasRest} cuota(s) de <b>${cur} ${porCuota.toLocaleString('es-VE',{maximumFractionDigits:2})}</b>`:''}`;}
 function confirmPago(){const v=veh(window._pgVeh);const cod=(val('pgCod')||'').trim();const fecha=val('pgFecha');const hora=val('pgHora');const foto=window._pgFoto;const t=window._pgTipo;let pago;
   if(t==='completo'){const monto=+val('pgMonto');if(!monto){toast('Ingresa el monto');return;}pago={tipoPago:'completo',total:monto,pagado:monto,cuotas:1,cuotasPagadas:1,montoCuota:0,proximoPago:'',pagos:[{n:1,monto,codigo:cod,fecha,hora,fechaISO:fecha,foto}]};}
   else{const partes=+val('pgPartes');const total=+val('pgTotal');const ahora=+val('pgAhora');const prox=val('pgProx');if(!partes||partes<2){toast('Indica al menos 2 partes');return;}if(!total||!ahora){toast('Ingresa monto total y lo que paga ahora');return;}const restante=Math.max(0,total-ahora);const montoCuota=(partes-1)>0?restante/(partes-1):0;pago={tipoPago:'partes',total,pagado:ahora,cuotas:partes,cuotasPagadas:1,montoCuota,proximoPago:prox,pagos:[{n:1,monto:ahora,codigo:cod,fecha,hora,fechaISO:fecha,foto}]};}
+  const mats=(window._pgMats||[]).slice();const totMat=mats.reduce((n,m)=>n+(+m.precio||0)*(+m.cant||1),0);pago.materiales=mats;pago.totalMateriales=totMat;pago.montoServicio=pago.total;pago.total=pago.total+totMat;if(pago.tipoPago==='completo'){pago.pagado=pago.total;if(pago.pagos[0])pago.pagos[0].monto=pago.total;}
   v.status='ent';v.progress=100;v.cost=pago.total;v.cerrada=true;v.entregado=true;v.fechaEntrega=new Date().toLocaleDateString('es-VE');v.advances.push({t:'Vehículo entregado · pago '+pago.tipoPago,m:v.mech||'Administración',type:'check',ago:'ahora'});
   pushHistory(v,'Vehículo entregado',pago);
   closeModal();renderWeb();renderPhone();notify(v,`Tu ${v.model} fue entregado. Pago registrado.`);persistNow();toast('Vehículo entregado · pasó a Trabajos realizados ✓');
@@ -2798,8 +2856,8 @@ function aplicarPermisosMenu(){if(!ME||ME.rol==='superadmin')return;document.que
 const BASECONFIG=JSON.parse(JSON.stringify(store.config)); // catálogos base (moneda, docs, seguros, especialidades, marcas)
 let _persistT;
 let _dataLoadedOk=false;
-function persistData(){if(!CURRENT_TALLER||!_dataLoadedOk)return;clearTimeout(_persistT);_persistT=setTimeout(()=>{const d={vehicles:store.vehicles,clients:store.clients,mecanicos:store.mecanicos,usuarios:store.usuarios,history:store.history,citas:store.citas,notifs:store.notifs,facturas:store.facturas||[],config:store.config,sos:store.sos||[],cotizaciones:store.cotizaciones||[],diasBloqueados:store.diasBloqueados||[]};fetch(API+'/api/state?taller='+CURRENT_TALLER,{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify({data:d})}).catch(()=>{});},500);}
-async function persistNow(){if(!CURRENT_TALLER)return;clearTimeout(_persistT);const d={vehicles:store.vehicles,clients:store.clients,mecanicos:store.mecanicos,usuarios:store.usuarios,history:store.history,citas:store.citas,notifs:store.notifs,facturas:store.facturas||[],config:store.config,sos:store.sos||[]};try{await fetch(API+'/api/state?taller='+CURRENT_TALLER,{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify({data:d})});}catch(e){}}
+function persistData(){if(!CURRENT_TALLER||!_dataLoadedOk)return;clearTimeout(_persistT);_persistT=setTimeout(()=>{const d={vehicles:store.vehicles,clients:store.clients,mecanicos:store.mecanicos,usuarios:store.usuarios,history:store.history,citas:store.citas,notifs:store.notifs,facturas:store.facturas||[],config:store.config,sos:store.sos||[],cotizaciones:store.cotizaciones||[],diasBloqueados:store.diasBloqueados||[],materiales:store.materiales||[]};fetch(API+'/api/state?taller='+CURRENT_TALLER,{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify({data:d})}).catch(()=>{});},500);}
+async function persistNow(){if(!CURRENT_TALLER)return;clearTimeout(_persistT);const d={vehicles:store.vehicles,clients:store.clients,mecanicos:store.mecanicos,usuarios:store.usuarios,history:store.history,citas:store.citas,notifs:store.notifs,facturas:store.facturas||[],config:store.config,sos:store.sos||[],materiales:store.materiales||[]};try{await fetch(API+'/api/state?taller='+CURRENT_TALLER,{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify({data:d})});}catch(e){}}
 async function loadData(){if(!CURRENT_TALLER)return;
   _dataLoadedOk=false;
   try{const r=await fetch(API+'/api/state?taller='+CURRENT_TALLER,{headers:{'Authorization':'Bearer '+TOKEN}});
@@ -2807,9 +2865,9 @@ async function loadData(){if(!CURRENT_TALLER)return;
     const j=await r.json();const d=j&&j.data;
     // Solo ahora, con la respuesta del servidor confirmada, reemplazamos los datos locales.
     // Si algo de esto falla, NO tocamos store: así nunca se autoguarda una versión vacía por encima de datos reales.
-    store.vehicles=[];store.clients=[];store.mecanicos=[];store.usuarios=[];store.history=[];store.citas=[];store.notifs=[];store.facturas=[];store.sos=[];store.cotizaciones=[];store.diasBloqueados=[];
+    store.vehicles=[];store.clients=[];store.mecanicos=[];store.usuarios=[];store.history=[];store.citas=[];store.notifs=[];store.facturas=[];store.sos=[];store.cotizaciones=[];store.diasBloqueados=[];store.materiales=[];
     store.config=JSON.parse(JSON.stringify(BASECONFIG));
-    if(d){['vehicles','clients','mecanicos','usuarios','history','citas','notifs','facturas','sos','cotizaciones','diasBloqueados'].forEach(k=>{if(d[k])store[k]=d[k];});
+    if(d){['vehicles','clients','mecanicos','usuarios','history','citas','notifs','facturas','sos','cotizaciones','diasBloqueados','materiales'].forEach(k=>{if(d[k])store[k]=d[k];});
       if(d.config)store.config={...BASECONFIG,...d.config,currency:{...(BASECONFIG.currency||{}),...(d.config.currency||{})}};}
     _dataLoadedOk=true;
   }catch(e){toast('No se pudo conectar con el servidor. Reintenta en unos segundos (F5).');}}
