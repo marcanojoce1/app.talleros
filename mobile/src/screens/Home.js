@@ -609,7 +609,8 @@ export default function HomeScreen({ navigation, route }) {
                             <Text style={s.timeM}>{a.ago || ''}{pendResp ? (a.ago ? ' · ' : '') + '⚠️ Requiere tu respuesta' : ''}</Text>
                             {!abierto ? <Text style={s.verFoto}>Toca para ver el registro</Text> : null}
                           </View>
-                          <Text style={{ color: '#9aa3ad', fontSize: 16 }}>{abierto ? '▴' : '▾'}</Text>
+                          <TouchableOpacity style={s.reporteMini} onPress={() => setReporteOpen(true)} activeOpacity={0.8}><Text style={s.reporteMiniT}>📑 Reporte</Text></TouchableOpacity>
+          <Text style={{ color: '#9aa3ad', fontSize: 16 }}>{abierto ? '▴' : '▾'}</Text>
                         </TouchableOpacity>
                         {abierto ? (
                           <View style={{ marginTop: 8, paddingLeft: 4 }}>
@@ -986,7 +987,7 @@ const fechaCorta = (f) => {
   return String(f);
 };
 
-export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar, me, cur, onTerminado }) {
+export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, guardar, me, cur, onTerminado, acciones }) {
   const [mantOpen, setMantOpen] = useState(false);
   const [mantTipo, setMantTipo] = useState('');
   const [mantKm, setMantKm] = useState('');
@@ -1293,7 +1294,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
   return (
     <View style={s.jobWrap}>
       {/* Fila de la lista */}
-      <TouchableOpacity style={[s.jobRow, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderLeftWidth: 6, borderLeftColor: colorMarca(marcaDe(v)), backgroundColor: tintMarca(marcaDe(v)) }]} onPress={onToggle} activeOpacity={0.75}>
+      <TouchableOpacity style={[s.jobRow, { borderLeftWidth: 6, borderLeftColor: colorMarca(marcaDe(v)), backgroundColor: tintMarca(marcaDe(v)) }]} onPress={onToggle} activeOpacity={0.75}>
         <View style={[s.avatar, { backgroundColor: colorMarca(marcaDe(v)) }]}>
           <Text style={s.avatarT}>{v.ini || inits(v.model)}</Text>
         </View>
@@ -1302,7 +1303,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
           <View style={s.plate}><Text style={s.plateT}>{v.plate}</Text></View>
           <Text style={s.jobSub}>{v.motivo || 'Sin trabajo definido'}</Text>
           <Text style={s.jobFecha}>📅 Ingresó {fechaCorta(v.ingreso)}{ultimoAvance ? '  ·  🔧 Último avance: ' + ultimoAvance : ''}</Text>
-          {enGestion ? null : <View style={s.progBar}><View style={[s.progFill, { width: (v.progress || 0) + '%', backgroundColor: st.c }]} /></View>}
+          <View style={s.progBar}><View style={[s.progFill, { width: (v.progress || 0) + '%', backgroundColor: st.c }]} /></View>
           <Text style={{ marginTop: 8, fontSize: 12, fontWeight: '700', color: st.c }}>{abierto ? '▴ Toca para ocultar' : '▾ Toca para ver más detalles'}</Text>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 8 }}>
@@ -1312,47 +1313,54 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
         </View>
       </TouchableOpacity>
 
-      {/* Controles del trabajo: barra de avance + 3 botones + Reporte (dentro de la misma tarjeta grande) */}
-      <View style={[s.ctrlBox, { borderLeftColor: colorMarca(marcaDe(v)), backgroundColor: tintMarca(marcaDe(v)) }]}>
-        {enGestion ? (
-          <>
-            <Text style={s.ctrlH}>Avance del trabajo: {prog}%</Text>
-            <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
-            {!adicional ? (
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#FFF6E5', borderColor: '#F3C76B' }]} onPress={() => setAdicional(true)} activeOpacity={0.8}>
-                  <Text style={s.ctrlIc}>⚠️</Text><Text style={[s.ctrlT, { color: '#8a5a00' }]}>Reportar adicional</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16191d', borderColor: '#16191d' }]} onPress={() => setAvanceModalOpen(true)} activeOpacity={0.8}>
-                  <Text style={s.ctrlIc}>📷</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Añadir avance</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16A34A', borderColor: '#16A34A' }]} onPress={culminarTrabajo} activeOpacity={0.8}>
-                  <Text style={s.ctrlIc}>✅</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Trabajo culminado</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <View style={{ marginTop: 12 }}>
-                <Text style={s.cardH}>Trabajo adicional (requiere autorización)</Text>
-                <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txtAd} onChangeText={setTxtAd} multiline
-                  placeholder="Ej. Los discos están desgastados, se requiere rectificado" />
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                  <TouchableOpacity style={[s.addAv, { backgroundColor: '#D97706' }]} onPress={reportarAdicional}><Text style={[s.addAvT, { color: '#fff' }]}>{puedeNotificar ? 'Notificar al cliente' : 'Enviar al administrador'}</Text></TouchableOpacity>
-                  <TouchableOpacity style={s.camBtn} onPress={() => setAdicional(false)}><Text style={{ fontWeight: '700' }}>✕</Text></TouchableOpacity>
-                </View>
-              </View>
-            )}
-          </>
-        ) : (
-          <View style={{ backgroundColor: '#e8f6ec', borderRadius: 12, padding: 11, alignItems: 'center' }}><Text style={{ color: '#0F6E56', fontWeight: '800', fontSize: 14 }}>✅ Trabajo culminado</Text></View>
-        )}
-        <TouchableOpacity style={s.reporteBtn} onPress={() => setReporteOpen(true)} activeOpacity={0.8}>
-          <Text style={s.reporteT}>📑 Reporte</Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Detalle desplegado DEBAJO */}
       {abierto && (
         <View style={s.jobDetail}>
+          {enGestion ? (
+            <View style={s.ctrlBox2}>
+              <Text style={s.ctrlH}>Avance del trabajo: {prog}%</Text>
+              <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
+              {!adicional ? (
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                  <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#FFF6E5', borderColor: '#F3C76B' }]} onPress={() => setAdicional(true)} activeOpacity={0.8}>
+                    <Text style={s.ctrlIc}>⚠️</Text><Text style={[s.ctrlT, { color: '#8a5a00' }]}>Reportar adicional</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16191d', borderColor: '#16191d' }]} onPress={() => setAvanceModalOpen(true)} activeOpacity={0.8}>
+                    <Text style={s.ctrlIc}>📷</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Añadir avance</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16A34A', borderColor: '#16A34A' }]} onPress={culminarTrabajo} activeOpacity={0.8}>
+                    <Text style={s.ctrlIc}>✅</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Culminar trabajo</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={s.cardH}>Trabajo adicional (requiere autorización)</Text>
+                  <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txtAd} onChangeText={setTxtAd} multiline
+                    placeholder="Ej. Los discos están desgastados, se requiere rectificado" />
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                    <TouchableOpacity style={[s.addAv, { backgroundColor: '#D97706' }]} onPress={reportarAdicional}><Text style={[s.addAvT, { color: '#fff' }]}>{puedeNotificar ? 'Notificar al cliente' : 'Enviar al administrador'}</Text></TouchableOpacity>
+                    <TouchableOpacity style={s.camBtn} onPress={() => setAdicional(false)}><Text style={{ fontWeight: '700' }}>✕</Text></TouchableOpacity>
+                  </View>
+                </View>
+              )}
+              {acciones ? (
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                  <TouchableOpacity style={[s.ctrlBtn, s.ctrlBtnLight]} onPress={acciones.onEspera} activeOpacity={0.8}>
+                    <Text style={s.ctrlIc}>🔩</Text><Text style={[s.ctrlT, { color: '#374151' }]}>Esp. repuesto</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.ctrlBtn, s.ctrlBtnLight]} onPress={acciones.onTecnico} activeOpacity={0.8}>
+                    <Text style={s.ctrlIc}>🔧</Text><Text style={[s.ctrlT, { color: '#374151' }]}>Asignar técnico</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#F5B700', borderColor: '#F5B700' }]} onPress={acciones.onCobrar} activeOpacity={0.8}>
+                    <Text style={s.ctrlIc}>💰</Text><Text style={[s.ctrlT, { color: '#16191d' }]}>Cobrar y entregar</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <View style={{ backgroundColor: '#e8f6ec', borderRadius: 12, padding: 11, alignItems: 'center', marginBottom: 8 }}><Text style={{ color: '#0F6E56', fontWeight: '800', fontSize: 14 }}>✅ Trabajo culminado</Text></View>
+          )}
+
           <View style={s.cliBox}>
             <Text style={s.cliTitle}>{v.model} · {v.plate}</Text>
             <Text style={s.cliSub}>{v.motivo || 'Sin trabajo definido'}{v.color ? ' · ' + v.color : ''}</Text>
@@ -1585,6 +1593,10 @@ const s = StyleSheet.create({
   logout: { backgroundColor: '#fff', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 12 },
 
   jobWrap: { marginBottom: 14 },
+  ctrlBox2: { backgroundColor: '#f7f8fa', borderRadius: 14, padding: 12, marginBottom: 12 },
+  ctrlBtnLight: { backgroundColor: '#fff', borderColor: '#d5d9de' },
+  reporteMini: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#c7ccd2', borderRadius: 10, paddingVertical: 5, paddingHorizontal: 10 },
+  reporteMiniT: { fontWeight: '800', fontSize: 11.5, color: '#16191d' },
   ctrlBox: { marginTop: -6, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, borderLeftWidth: 6, padding: 14, paddingTop: 12 },
   ctrlH: { fontSize: 13.5, fontWeight: '800', color: '#16191d', marginBottom: 2 },
   ctrlBtn: { flex: 1, borderWidth: 1.5, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', minHeight: 62 },

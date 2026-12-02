@@ -7,6 +7,8 @@ import * as ImagePicker from 'expo-image-picker';
 //  - 'persona' : cédula / DNI → nombres, apellidos y número de documento
 let TE = null;
 try { TE = require('expo-text-extractor'); } catch (e) { TE = null; }
+let IM = null;
+try { IM = require('expo-image-manipulator'); } catch (e) { IM = null; }
 
 const sinAcentos = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const N = (t) => sinAcentos(t).toUpperCase().replace(/\s+/g, ' ').trim();
@@ -43,29 +45,89 @@ function valorDe(lineas, etiquetas, validar) {
   return '';
 }
 
+const MARCAS = ['HYUNDAI', 'TOYOTA', 'CHEVROLET', 'FORD', 'MITSUBISHI', 'KIA', 'NISSAN', 'HONDA', 'MAZDA', 'RENAULT', 'VOLKSWAGEN', 'SUZUKI', 'JEEP', 'DODGE', 'FIAT', 'PEUGEOT', 'CHERY', 'JAC', 'BMW', 'MERCEDES BENZ', 'MERCEDES', 'ISUZU', 'DAEWOO', 'SUBARU', 'LAND ROVER', 'CHRYSLER', 'AUDI', 'VOLVO', 'GREAT WALL', 'GEELY', 'BYD', 'LIFAN', 'DONGFENG', 'FOTON', 'IVECO', 'MACK', 'HINO', 'YAMAHA', 'BERA', 'EMPIRE', 'SUNRAY', 'SKYGO', 'CITROEN', 'SEAT', 'LEXUS', 'INFINITI', 'RAM', 'GMC', 'BUICK', 'CADILLAC', 'LINCOLN', 'MINI', 'PORSCHE', 'SSANGYONG', 'TATA', 'MG', 'HAVAL', 'CHANGAN', 'JMC', 'KENWORTH', 'FREIGHTLINER', 'INTERNATIONAL', 'MAZDA'];
+const COLORES = ['VERDE', 'ROJO', 'AZUL', 'NEGRO', 'BLANCO', 'GRIS', 'PLATA', 'AMARILLO', 'NARANJA', 'MARRON', 'BEIGE', 'DORADO', 'VINOTINTO', 'CELESTE', 'MORADO', 'ROSADO', 'CREMA', 'BRONCE', 'PLATEADO', 'CAFE', 'TURQUESA', 'VIOLETA', 'GRAFITO', 'CHAMPAGNE', 'ARENA'];
+const CLASES = ['AUTOMOVIL', 'CAMIONETA', 'CAMION', 'MOTO', 'MOTOCICLETA', 'PARTICULAR', 'SEDAN', 'HATCHBACK', 'COUPE', 'PICK UP', 'PICKUP', 'RUSTICO', 'MINIBUS', 'AUTOBUS', 'REMOLQUE', 'STATION WAGON', 'WAGON', 'SUV', 'TRANSPORTE', 'CARGA', 'PASAJEROS', 'CERTIFICADO', 'CIRCULACION', 'KGS', 'EJES', 'PTOS', 'PUESTOS', 'SERIAL', 'PLACA', 'INTT', 'REPUBLICA', 'VENEZUELA'];
+const arreglaVin = (t) => String(t).replace(/[IlÍ]/g, '1').replace(/[OQ]/g, '0');
+
 export function parseVehiculo(lineas) {
-  const texto = N(lineas.join('\n')).replace(/[Oo](?=\d{3})/g, '0');
   const out = {};
-  // Placa (Venezuela nueva AB123CD, antigua ABC12D / 12ABC3, Perú ABC-123)
-  const pRe = /\b([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{2}[A-Z]?|\d{2}[A-Z]{2}\d{2}[A-Z]?|[A-Z0-9]{3}-\d{3})\b/;
-  const pLab = valorDe(lineas, ['PLACA', 'PLACAS'], (v) => pRe.test(N(v).replace(/\s/g, '')));
-  const pm = pLab ? N(pLab).replace(/\s/g, '').match(pRe) : texto.match(pRe);
+  const L = lineas.map((x) => String(x || '').trim()).filter(Boolean);
+  const LN = L.map((x) => N(x));
+  const texto = LN.join('\n');
+
+  // ---- Placa (Venezuela AB123CD / ABC12D / 12AB34C, Perú ABC-123) ----
+  const pRe = /(?<![A-Z0-9])([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{2}[A-Z]?|\d{2}[A-Z]{2}\d{2}[A-Z]?|[A-Z0-9]{3}-\d{3})(?![A-Z0-9])/;
+  const pLab = valorDe(L, ['PLACA', 'PLACAS'], (v) => pRe.test(N(v).replace(/\s/g, '')));
+  const pm = (pLab ? N(pLab).replace(/\s/g, '').match(pRe) : null) || texto.match(pRe);
   if (pm) out.plate = pm[1];
-  // VIN / serial de carrocería (17 caracteres)
-  const vin = valorDe(lineas, ['SERIAL N.I.V', 'SERIAL NIV', 'N.I.V', 'NIV', 'VIN', 'SERIAL DE CARROCERIA', 'SERIAL CARROCERIA', 'N SERIE', 'NRO SERIE', 'SERIAL'], (v) => /[A-Z0-9]{11,17}/.test(N(v).replace(/\s/g, '')));
-  const vm = (vin ? N(vin).replace(/\s/g, '') : '').match(/[A-HJ-NPR-Z0-9]{17}/) || texto.replace(/[\s-]/g, '').match(/[A-HJ-NPR-Z0-9]{17}/);
-  if (vm) out.vin = vm[0]; else if (vin) out.vin = N(vin).replace(/\s/g, '');
-  const marca = valorDe(lineas, ['MARCA'], (v) => !/\d{5,}/.test(v));
-  if (marca) out.marca = bonito(marca);
-  const modelo = valorDe(lineas, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()));
-  if (modelo) out.modelo = bonito(modelo);
-  const anio = valorDe(lineas, ['ANO DE FABRICACION', 'ANO MODELO', 'ANO FABRICACION', 'ANO', 'FABRICACION'], (v) => /(19|20)\d{2}/.test(v));
-  const am = anio && anio.match(/(19|20)\d{2}/);
-  if (am) out.anio = am[0];
-  const color = valorDe(lineas, ['COLOR'], (v) => /^[A-Za-zÁÉÍÓÚÑáéíóúñ\s/\-]{3,25}$/.test(v));
-  if (color) out.color = bonito(color);
-  const prop = valorDe(lineas, ['PROPIETARIO', 'NOMBRE DEL PROPIETARIO', 'NOMBRES Y APELLIDOS', 'NOMBRE'], (v) => /[A-Za-zÁÉÍÓÚÑ]{3,}/.test(v) && !/\d{4,}/.test(v));
-  if (prop) out.propietario = bonito(prop);
+
+  // ---- VIN / Serial N.I.V. (17 caracteres; sin I, O, Q) ----
+  let vin = null;
+  const vinLab = valorDe(L, ['SERIAL N.I.V', 'SERIAL NIV', 'N.I.V', 'NIV', 'VIN', 'SERIAL DE CARROCERIA', 'SERIAL CARROCERIA', 'N SERIE', 'NRO SERIE', 'SERIAL'], (v) => /[A-Z0-9]{10,}/i.test(v.replace(/\s/g, '')));
+  const cand = [];
+  if (vinLab) cand.push(N(vinLab).replace(/[^A-Z0-9]/g, ''));
+  LN.forEach((l) => l.split(/[\s:]+/).forEach((tk) => { const t = tk.replace(/[^A-Z0-9]/g, ''); if (t.length >= 16 && t.length <= 18) cand.push(t); }));
+  for (const c of cand) { const f = arreglaVin(c); const m = f.match(/[A-HJ-NPR-Z0-9]{17}/); if (m && /\d/.test(m[0]) && /[A-Z]/.test(m[0])) { vin = m[0]; break; } }
+  if (!vin && vinLab) vin = N(vinLab).replace(/[^A-Z0-9]/g, '');
+  if (vin) out.vin = vin;
+
+  // ---- Cédula del propietario (V08317387) y nombre (línea de arriba) ----
+  const ciRe = /(?<![A-Z0-9])([VE])\s*-?\s*(\d{6,9})(?!\d)/;
+  let ciIdx = -1;
+  LN.forEach((l, i) => { if (ciIdx < 0 && ciRe.test(l) && !/PLACA|SERIAL/.test(l)) ciIdx = i; });
+  if (ciIdx >= 0) {
+    out.docPropietario = LN[ciIdx].match(ciRe)[2].replace(/^0+/, '');
+    const antes = L[ciIdx].replace(/(?<![A-Za-z0-9])[VvEe]\s*-?\s*\d{6,9}.*$/, '').trim();   // mismo renglón, antes de la cédula
+    if (antes && /[A-Za-zÁÉÍÓÚÑ]{3,}/.test(antes)) out.propietario = bonito(antes);
+    else if (ciIdx > 0 && /^[A-Za-zÁÉÍÓÚÑáéíóúñ\s.]{5,60}$/.test(L[ciIdx - 1]) && !CLASES.some((c) => LN[ciIdx - 1].includes(c))) out.propietario = bonito(L[ciIdx - 1]);
+  }
+  if (!out.propietario) {
+    const prop = valorDe(L, ['PROPIETARIO', 'NOMBRE DEL PROPIETARIO', 'NOMBRES Y APELLIDOS'], (v) => /[A-Za-zÁÉÍÓÚÑ]{3,}/.test(v) && !/\d{4,}/.test(v));
+    if (prop) out.propietario = bonito(prop);
+  }
+
+  // ---- Marca: etiqueta MARCA o marca conocida en cualquier renglón ----
+  let marcaIdx = -1, marcaTxt = '';
+  const marcaLab = valorDe(L, ['MARCA'], (v) => !/\d{5,}/.test(v));
+  if (marcaLab) { marcaTxt = N(marcaLab); }
+  const conocidas = [...MARCAS].sort((a, b) => b.length - a.length);
+  LN.forEach((l, i) => { if (marcaIdx >= 0) return; const k = conocidas.find((m) => new RegExp('(?<![A-Z])' + m + '(?![A-Z])').test(l)); if (k) { marcaIdx = i; if (!marcaTxt) marcaTxt = k; } });
+  if (marcaTxt) {
+    const k = conocidas.find((m) => marcaTxt.includes(m));
+    out.marca = bonito(k || marcaTxt);
+    if (k && out.marca === 'Bmw') out.marca = 'BMW';
+    if (k && out.marca === 'Jac') out.marca = 'JAC';
+    if (k && out.marca === 'Byd') out.marca = 'BYD';
+    if (k && out.marca === 'Mg') out.marca = 'MG';
+  }
+
+  // ---- Modelo: etiqueta MODELO o el renglón que sigue a la marca (ej. "GETZ / GLS 1.6L A/T") ----
+  let modelo = valorDe(L, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()));
+  if (!modelo && marcaIdx >= 0) {
+    const mismo = L[marcaIdx].replace(new RegExp('(^|.*?)' + (marcaTxt ? marcaTxt.split(' ')[0] : 'XXXX') + '\\s*', 'i'), '').trim();
+    const sig = [mismo, L[marcaIdx + 1], L[marcaIdx + 2]].find((x) => x && x.length >= 2 && !CLASES.some((c) => N(x).includes(c)) && !/^\d+$/.test(x) && !ciRe.test(N(x)));
+    if (sig) modelo = sig;
+  }
+  if (modelo) {
+    const parte = String(modelo).split('/')[0].trim();
+    out.modelo = bonito(parte || modelo);
+    if (String(modelo).includes('/')) out.version = limpiar(String(modelo).split('/').slice(1).join('/'));
+  }
+
+  // ---- Año: etiqueta o renglón que sea solo el año (evita el N.º del certificado) ----
+  const anioLab = valorDe(L, ['ANO DE FABRICACION', 'ANO MODELO', 'ANO FABRICACION', 'ANO', 'FABRICACION'], (v) => /(19|20)\d{2}/.test(v));
+  let am = anioLab && anioLab.match(/(?<!\d)(19[5-9]\d|20[0-3]\d)(?!\d)/);
+  if (!am) { const sol = LN.find((l) => /^(19[5-9]\d|20[0-3]\d)$/.test(l.replace(/[^0-9]/g, '')) && l.replace(/[^0-9]/g, '').length === 4 && l.length <= 7); if (sol) am = [sol.replace(/[^0-9]/g, '')]; }
+  if (!am) { const m = texto.match(/(?<![0-9A-Z])(19[5-9]\d|20[0-3]\d)(?![0-9A-Z])/); if (m) am = m; }
+  if (am) out.anio = am[0] || am[1];
+
+  // ---- Color: etiqueta COLOR o color conocido en cualquier renglón ----
+  const colorLab = valorDe(L, ['COLOR'], (v) => /^[A-Za-zÁÉÍÓÚÑáéíóúñ\s/\-]{3,25}$/.test(v));
+  if (colorLab) out.color = bonito(colorLab);
+  else {
+    for (const l of LN) { const k = COLORES.find((c) => new RegExp('(?<![A-Z])' + c + '(?![A-Z])').test(l)); if (k) { out.color = bonito(k); break; } }
+  }
   return out;
 }
 
@@ -89,10 +151,34 @@ export function parsePersona(lineas) {
   return out;
 }
 
-export async function leerTextoDeImagen(uri) {
+const PISTAS_VEH = ['PLACA', 'SERIAL', 'N.I.V', 'CERTIFICADO', 'CIRCULACION', 'MARCA', 'MODELO', 'INTT', 'PROPIETARIO', 'REGISTRO', 'VEHICULO'];
+const PISTAS_PER = ['CEDULA', 'IDENTIDAD', 'APELLIDOS', 'NOMBRES', 'DNI', 'DOCUMENTO', 'NACIONAL', 'REPUBLICA', 'NACIMIENTO'];
+function puntaje(lineas, tipo) {
+  const t = N(lineas.join('\n'));
+  const pistas = tipo === 'vehiculo' ? PISTAS_VEH : PISTAS_PER;
+  let p = pistas.reduce((n, k) => n + (t.includes(k) ? 3 : 0), 0);
+  if (tipo === 'vehiculo') { if (/[A-Z]{2}\d{3}[A-Z]{2}/.test(t)) p += 3; if (/[A-HJ-NPR-Z0-9]{17}/.test(t.replace(/[^A-Z0-9\n]/g, ''))) p += 3; }
+  else if (/\b\d{7,9}\b/.test(t)) p += 2;
+  return p + Math.min(lineas.length, 20) * 0.1;
+}
+export async function leerTextoDeImagen(uri, tipo) {
   if (!TE || TE.isSupported === false) throw new Error('Este teléfono no permite leer texto de fotos.');
-  const r = await TE.extractTextFromImage(uri);
-  return (Array.isArray(r) ? r : String(r || '').split('\n')).map((x) => String(x || '').trim()).filter(Boolean);
+  const aLineas = (r) => (Array.isArray(r) ? r : String(r || '').split('\n')).map((x) => String(x || '').trim()).filter(Boolean);
+  // El carnet suele fotografiarse de lado: se prueba la foto tal cual y girada, y se queda con la que mejor se lee.
+  let mejor = { lineas: [], p: -1 };
+  const giros = [0, 90, 270, 180];
+  for (const g of giros) {
+    try {
+      let u = uri;
+      if (g && IM) { const r = await IM.manipulateAsync(uri, [{ rotate: g }], { compress: 0.95, format: IM.SaveFormat.JPEG }); u = r.uri; }
+      else if (g && !IM) continue;
+      const lineas = aLineas(await TE.extractTextFromImage(u));
+      const p = puntaje(lineas, tipo);
+      if (p > mejor.p) mejor = { lineas, p };
+      if (p >= 9) break;
+    } catch (e) { /* sigue con el siguiente giro */ }
+  }
+  return mejor.lineas;
 }
 
 // Botón "Registrar con foto". tipo: 'vehiculo' | 'persona'. onDatos(objeto) recibe lo que se pudo leer.
@@ -101,7 +187,7 @@ export function BotonEscanear({ tipo, onDatos, texto }) {
   const procesar = async (uri) => {
     setLeyendo(true);
     try {
-      const lineas = await leerTextoDeImagen(uri);
+      const lineas = await leerTextoDeImagen(uri, tipo);
       const datos = tipo === 'vehiculo' ? parseVehiculo(lineas) : parsePersona(lineas);
       const n = Object.keys(datos).length;
       if (!n) { Alert.alert('No se pudo leer', 'No encontré datos en la foto. Intenta de nuevo con buena luz, el documento plano y sin reflejos, o escríbelos a mano.'); return; }

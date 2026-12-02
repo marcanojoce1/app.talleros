@@ -598,12 +598,8 @@ export default function AdminHomeScreen({ navigation, route }) {
                       return (
                         <View key={item.id} style={{ marginBottom: 6 }}>
                           {item.numOrden ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#0891b2', marginBottom: 2 }}>OS{String(item.numOrden).padStart(4, '0')} · 👤 {item.owner || 'Cliente'} · 🔧 {item.mech || 'sin técnico'}</Text> : null}
-                          <TrabajoCard v={item} i={0} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === item.owner)} abierto={trabajoId === item.id} onToggle={() => setTrabajoId(trabajoId === item.id ? null : item.id)} data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => {}} />
-                          <View style={[s.actions, { marginTop: -4, marginBottom: 12 }]}>
-                            <TouchableOpacity style={s.act} onPress={() => cambiarEstadoOrden(item.id, 'wait')}><Text style={s.actT}>Esp. repuesto</Text></TouchableOpacity>
-                            <TouchableOpacity style={s.act} onPress={() => abrirCambiarTecnico(item)}><Text style={s.actT}>🔧 Técnicos</Text></TouchableOpacity>
-                            <TouchableOpacity style={[s.act, s.actOk]} onPress={() => setModal({ tipo: 'pago', item })}><Text style={[s.actT, { color: '#fff' }]}>Cobrar y entregar</Text></TouchableOpacity>
-                          </View>
+                          <TrabajoCard v={item} i={0} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === item.owner)} abierto={trabajoId === item.id} onToggle={() => setTrabajoId(trabajoId === item.id ? null : item.id)} data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => {}}
+                            acciones={{ onEspera: () => cambiarEstadoOrden(item.id, 'wait'), onTecnico: () => abrirCambiarTecnico(item), onCobrar: () => setModal({ tipo: 'pago', item }) }} />
                         </View>
                       );
                     }
