@@ -4,6 +4,23 @@
             "outputFile": "com.talleros.app.prueba.app-mergeReleaseResources-57:/values-ja/values-ja.xml",
             "map": [
                 {
+                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\a05f127308bf60a8f9d44cf243ba6ba6\\transformed\\play-services-base-18.5.0\\res\\values-ja\\values.xml",
+                    "from": {
+                        "startLines": "4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20",
+                        "startColumns": "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                        "startOffsets": "193,293,423,539,641,769,885,986,1081,1211,1308,1437,1552,1668,1784,1840,1895",
+                        "endColumns": "99,129,115,101,127,115,100,94,129,96,128,114,115,115,55,54,66",
+                        "endOffsets": "292,422,538,640,768,884,985,1080,1210,1307,1436,1551,1667,1783,1839,1894,1961"
+                    },
+                    "to": {
+                        "startLines": "50,51,52,53,54,55,56,57,59,60,61,62,63,64,65,66,67",
+                        "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4",
+                        "startOffsets": "4328,4432,4566,4686,4792,4924,5044,5149,5370,5504,5605,5738,5857,5977,6097,6157,6216",
+                        "endColumns": "103,133,119,105,131,119,104,98,133,100,132,118,119,119,59,58,70",
+                        "endOffsets": "4427,4561,4681,4787,4919,5039,5144,5243,5499,5600,5733,5852,5972,6092,6152,6211,6282"
+                    }
+                },
+                {
                     "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\b7b1526c989827fc7a44934e4147b397\\transformed\\android-image-cropper-4.6.0\\res\\values-ja\\values-ja.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9,10",
@@ -55,24 +72,7 @@
                     }
                 },
                 {
-                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\29b5046031b69aac979e78fa1507e6db\\transformed\\play-services-base-18.1.0\\res\\values-ja\\values.xml",
-                    "from": {
-                        "startLines": "4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20",
-                        "startColumns": "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
-                        "startOffsets": "193,293,423,539,641,769,885,986,1081,1211,1308,1437,1552,1668,1784,1840,1895",
-                        "endColumns": "99,129,115,101,127,115,100,94,129,96,128,114,115,115,55,54,66",
-                        "endOffsets": "292,422,538,640,768,884,985,1080,1210,1307,1436,1551,1667,1783,1839,1894,1961"
-                    },
-                    "to": {
-                        "startLines": "50,51,52,53,54,55,56,57,59,60,61,62,63,64,65,66,67",
-                        "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4",
-                        "startOffsets": "4328,4432,4566,4686,4792,4924,5044,5149,5370,5504,5605,5738,5857,5977,6097,6157,6216",
-                        "endColumns": "103,133,119,105,131,119,104,98,133,100,132,118,119,119,59,58,70",
-                        "endOffsets": "4427,4561,4681,4787,4919,5039,5144,5243,5499,5600,5733,5852,5972,6092,6152,6211,6282"
-                    }
-                },
-                {
-                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\bf46bd01cae2868883aab7548ed50340\\transformed\\play-services-basement-18.3.0\\res\\values-ja\\values.xml",
+                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\7d5a29614e13125bc30e8e60f00fe51f\\transformed\\play-services-basement-18.4.0\\res\\values-ja\\values.xml",
                     "from": {
                         "startLines": "4",
                         "startColumns": "0",

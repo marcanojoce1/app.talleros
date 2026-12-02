@@ -38,7 +38,7 @@
                     }
                 },
                 {
-                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\29b5046031b69aac979e78fa1507e6db\\transformed\\play-services-base-18.1.0\\res\\values-pa\\values.xml",
+                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\a05f127308bf60a8f9d44cf243ba6ba6\\transformed\\play-services-base-18.5.0\\res\\values-pa\\values.xml",
                     "from": {
                         "startLines": "4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20",
                         "startColumns": "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
@@ -52,23 +52,6 @@
                         "startOffsets": "4584,4691,4864,4994,5103,5250,5379,5492,5746,5908,6017,6190,6322,6475,6636,6701,6767",
                         "endColumns": "106,172,129,108,146,128,112,102,161,108,172,131,152,160,64,65,81",
                         "endOffsets": "4686,4859,4989,5098,5245,5374,5487,5590,5903,6012,6185,6317,6470,6631,6696,6762,6844"
-                    }
-                },
-                {
-                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\bf46bd01cae2868883aab7548ed50340\\transformed\\play-services-basement-18.3.0\\res\\values-pa\\values.xml",
-                    "from": {
-                        "startLines": "4",
-                        "startColumns": "0",
-                        "startOffsets": "195",
-                        "endColumns": "146",
-                        "endOffsets": "341"
-                    },
-                    "to": {
-                        "startLines": "58",
-                        "startColumns": "4",
-                        "startOffsets": "5595",
-                        "endColumns": "150",
-                        "endOffsets": "5741"
                     }
                 },
                 {
@@ -86,6 +69,23 @@
                         "startOffsets": "3471,3569,3671,3774,3875,3977,4075,13576",
                         "endColumns": "97,101,102,100,101,97,128,100",
                         "endOffsets": "3564,3666,3769,3870,3972,4070,4199,13672"
+                    }
+                },
+                {
+                    "source": "C:\\Users\\Ricardo & Karellys\\.gradle\\caches\\8.14.3\\transforms\\7d5a29614e13125bc30e8e60f00fe51f\\transformed\\play-services-basement-18.4.0\\res\\values-pa\\values.xml",
+                    "from": {
+                        "startLines": "4",
+                        "startColumns": "0",
+                        "startOffsets": "195",
+                        "endColumns": "146",
+                        "endOffsets": "341"
+                    },
+                    "to": {
+                        "startLines": "58",
+                        "startColumns": "4",
+                        "startOffsets": "5595",
+                        "endColumns": "150",
+                        "endOffsets": "5741"
                     }
                 },
                 {
