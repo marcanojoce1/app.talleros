@@ -1009,6 +1009,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
   const [avanceModalOpen, setAvanceModalOpen] = useState(false);
   const [adicional, setAdicional] = useState(false);
   const [histVehOpen, setHistVehOpen] = useState(false);
+  const [reporteOpen, setReporteOpen] = useState(false);
   const [editAv, setEditAv] = useState(null); // { id, t, fotos:[{url,txt}], nuevas:[{uri,txt}] }
   const [guardandoEdit, setGuardandoEdit] = useState(false);
   const [txtAd, setTxtAd] = useState('');
@@ -1279,6 +1280,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
     } finally { setGuardandoEdit(false); }
   };
 
+  const enGestion = v.status === 'rep' || v.status === 'wait';
   const reportarAdicional = () => {
     if (!txtAd.trim()) { Alert.alert('Falta', 'Describe el trabajo adicional.'); return; }
     aplicar({ status: 'wait' },
@@ -1291,7 +1293,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
   return (
     <View style={s.jobWrap}>
       {/* Fila de la lista */}
-      <TouchableOpacity style={[s.jobRow, { borderLeftWidth: 6, borderLeftColor: colorMarca(marcaDe(v)), backgroundColor: tintMarca(marcaDe(v)) }]} onPress={onToggle} activeOpacity={0.75}>
+      <TouchableOpacity style={[s.jobRow, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderLeftWidth: 6, borderLeftColor: colorMarca(marcaDe(v)), backgroundColor: tintMarca(marcaDe(v)) }]} onPress={onToggle} activeOpacity={0.75}>
         <View style={[s.avatar, { backgroundColor: colorMarca(marcaDe(v)) }]}>
           <Text style={s.avatarT}>{v.ini || inits(v.model)}</Text>
         </View>
@@ -1300,7 +1302,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
           <View style={s.plate}><Text style={s.plateT}>{v.plate}</Text></View>
           <Text style={s.jobSub}>{v.motivo || 'Sin trabajo definido'}</Text>
           <Text style={s.jobFecha}>📅 Ingresó {fechaCorta(v.ingreso)}{ultimoAvance ? '  ·  🔧 Último avance: ' + ultimoAvance : ''}</Text>
-          <View style={s.progBar}><View style={[s.progFill, { width: (v.progress || 0) + '%', backgroundColor: st.c }]} /></View>
+          {enGestion ? null : <View style={s.progBar}><View style={[s.progFill, { width: (v.progress || 0) + '%', backgroundColor: st.c }]} /></View>}
           <Text style={{ marginTop: 8, fontSize: 12, fontWeight: '700', color: st.c }}>{abierto ? '▴ Toca para ocultar' : '▾ Toca para ver más detalles'}</Text>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 8 }}>
@@ -1310,6 +1312,44 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
         </View>
       </TouchableOpacity>
 
+      {/* Controles del trabajo: barra de avance + 3 botones + Reporte (dentro de la misma tarjeta grande) */}
+      <View style={[s.ctrlBox, { borderLeftColor: colorMarca(marcaDe(v)), backgroundColor: tintMarca(marcaDe(v)) }]}>
+        {enGestion ? (
+          <>
+            <Text style={s.ctrlH}>Avance del trabajo: {prog}%</Text>
+            <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
+            {!adicional ? (
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#FFF6E5', borderColor: '#F3C76B' }]} onPress={() => setAdicional(true)} activeOpacity={0.8}>
+                  <Text style={s.ctrlIc}>⚠️</Text><Text style={[s.ctrlT, { color: '#8a5a00' }]}>Reportar adicional</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16191d', borderColor: '#16191d' }]} onPress={() => setAvanceModalOpen(true)} activeOpacity={0.8}>
+                  <Text style={s.ctrlIc}>📷</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Añadir avance</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16A34A', borderColor: '#16A34A' }]} onPress={culminarTrabajo} activeOpacity={0.8}>
+                  <Text style={s.ctrlIc}>✅</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Trabajo culminado</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={{ marginTop: 12 }}>
+                <Text style={s.cardH}>Trabajo adicional (requiere autorización)</Text>
+                <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txtAd} onChangeText={setTxtAd} multiline
+                  placeholder="Ej. Los discos están desgastados, se requiere rectificado" />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                  <TouchableOpacity style={[s.addAv, { backgroundColor: '#D97706' }]} onPress={reportarAdicional}><Text style={[s.addAvT, { color: '#fff' }]}>{puedeNotificar ? 'Notificar al cliente' : 'Enviar al administrador'}</Text></TouchableOpacity>
+                  <TouchableOpacity style={s.camBtn} onPress={() => setAdicional(false)}><Text style={{ fontWeight: '700' }}>✕</Text></TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </>
+        ) : (
+          <View style={{ backgroundColor: '#e8f6ec', borderRadius: 12, padding: 11, alignItems: 'center' }}><Text style={{ color: '#0F6E56', fontWeight: '800', fontSize: 14 }}>✅ Trabajo culminado</Text></View>
+        )}
+        <TouchableOpacity style={s.reporteBtn} onPress={() => setReporteOpen(true)} activeOpacity={0.8}>
+          <Text style={s.reporteT}>📑 Reporte</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Detalle desplegado DEBAJO */}
       {abierto && (
         <View style={s.jobDetail}>
@@ -1318,105 +1358,9 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
             <Text style={s.cliSub}>{v.motivo || 'Sin trabajo definido'}{v.color ? ' · ' + v.color : ''}</Text>
           </View>
 
-          <Text style={s.cardH}>Avance del trabajo: {prog}%</Text>
-          <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
-          <Text style={{ fontSize: 11.5, color: '#6b7480', marginTop: 4 }}>Desliza la línea para marcar el porcentaje.</Text>
 
-          <TouchableOpacity style={[s.addAv, { marginTop: 16 }]} onPress={() => setAvanceModalOpen(true)}><Text style={s.addAvT}>＋ Añadir avance (foto, video o nota)</Text></TouchableOpacity>
 
-          <ModalKB visible={avanceModalOpen} transparent animationType="slide" onRequestClose={() => setAvanceModalOpen(false)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
-              <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '88%' }}>
-                <ScrollView>
-                  <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 4 }}>Registrar avance</Text>
-                  <Text style={{ fontSize: 12, color: '#6b7480', marginBottom: 12 }}>Escribe qué hiciste, y si quieres agrega una foto o video. Al final presiona Guardar.</Text>
-                  <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txt} onChangeText={setTxt} placeholder="Describe el avance…" multiline />
 
-                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                    <TouchableOpacity style={[s.camBtn, { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} onPress={pickFoto}><Text style={{ fontSize: 18 }}>{fotos.length ? '✅' : '📷'}</Text><Text style={{ fontWeight: '700' }}>{fotos.length ? fotos.length + (fotos.length === 1 ? ' foto' : ' fotos') + ' · agregar' : 'Agregar fotos'}</Text></TouchableOpacity>
-                    {plan !== 'lite' ? <TouchableOpacity style={[s.camBtn, { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} onPress={pickVideo}><Text style={{ fontSize: 18 }}>{video ? '✅' : '🎥'}</Text><Text style={{ fontWeight: '700' }}>{video ? 'Video agregado' : 'Agregar video'}</Text></TouchableOpacity> : null}
-                  </View>
-
-                  {fotos.length ? (
-                    <View style={{ marginTop: 10 }}>
-                      {fotos.map((f, i) => (
-                        <View key={f.uri + i} style={{ marginBottom: 10 }}>
-                          <View>
-                            <Image source={{ uri: f.uri }} style={s.prev} />
-                            <TouchableOpacity onPress={() => setFotos((prev) => prev.filter((_, k) => k !== i))} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.6)', alignItems: 'center', justifyContent: 'center' }}>
-                              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>✕</Text>
-                            </TouchableOpacity>
-                            {fotos.length > 1 ? <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,.6)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11.5 }}>{i + 1} / {fotos.length}</Text></View> : null}
-                          </View>
-                          <TouchableOpacity onPress={() => setFotos((prev) => prev.map((x, k) => (k === i ? { ...x, abierto: !x.abierto } : x)))} style={{ marginTop: 6 }}>
-                            <Text style={{ color: '#2563EB', fontWeight: '700', fontSize: 12.5 }}>💬 {f.txt ? 'Comentario de esta foto ✓ (toca para editar)' : 'Escribir un comentario para esta foto'}</Text>
-                          </TouchableOpacity>
-                          {f.abierto ? (
-                            <TextInput style={[s.input, { marginTop: 6, minHeight: 50, textAlignVertical: 'top' }]} value={f.txt} multiline placeholder={'Comentario de la foto ' + (i + 1)}
-                              onChangeText={(t) => setFotos((prev) => prev.map((x, k) => (k === i ? { ...x, txt: t } : x)))} />
-                          ) : null}
-                        </View>
-                      ))}
-                      {fotos.length > 1 ? <Text style={{ color: '#6b7480', fontSize: 11.5, marginBottom: 6 }}>La descripción de arriba aplica a todas las fotos. Si quieres, también puedes escribir un comentario distinto en cada foto.</Text> : null}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 12.5, flex: 1 }}>✓ {fotos.length === 1 ? 'Foto cargada' : fotos.length + ' fotos cargadas'} — se guardan juntas en un solo avance</Text>
-                        <TouchableOpacity onPress={() => setFotos([])}><Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 12.5 }}>Quitar {fotos.length > 1 ? 'todas' : ''}</Text></TouchableOpacity>
-                      </View>
-                    </View>
-                  ) : null}
-                  {video ? (
-                    <View style={{ marginTop: 10 }}>
-                      <View>
-                        <Image source={{ uri: videoThumb || video }} style={s.prev} />
-                        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-                          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
-                            <Text style={{ fontSize: 18, color: '#fff' }}>▶</Text>
-                          </View>
-                        </View>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                        <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 12.5, flex: 1 }}>✓ Video cargado ({videoDuracionSeg}s) — se subirá al guardar</Text>
-                        <TouchableOpacity onPress={() => { setVideo(null); setVideoThumb(null); setVideoDuracionSeg(0); }}><Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 12.5 }}>Quitar</Text></TouchableOpacity>
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {puedeNotificar ? (
-                    <TouchableOpacity onPress={() => setNotificarAhora(!notificarAhora)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12 }}>
-                      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: notificarAhora ? '#16A34A' : '#c7ccd2', backgroundColor: notificarAhora ? '#16A34A' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{notificarAhora ? <Text style={{ fontWeight: '900', color: '#fff' }}>✓</Text> : null}</View>
-                      <View style={{ flex: 1 }}><Text style={{ fontWeight: '700', fontSize: 13.5 }}>🔔 Notificar este avance al cliente</Text><Text style={{ color: '#6b7480', fontSize: 11.5, marginTop: 2 }}>{notificarAhora ? (fotos.length > 1 ? 'Se enviarán las ' + fotos.length + ' fotos juntas.' : 'El cliente verá el título y podrá abrir el registro.') : 'Quedará solo en el taller; lo puedes notificar después.'}</Text></View>
-                    </TouchableOpacity>
-                  ) : null}
-                  <TouchableOpacity style={[s.addAv, { marginTop: 16 }]} onPress={guardarAvance} disabled={guardandoAvance}><Text style={s.addAvT}>{subiendoVideo ? 'Subiendo video…' : subiendoFotos ? subiendoFotos : guardandoAvance ? 'Guardando…' : 'Guardar'}</Text></TouchableOpacity>
-                  <TouchableOpacity style={{ marginTop: 10, alignItems: 'center', padding: 6 }} onPress={() => setAvanceModalOpen(false)}><Text style={{ color: '#6b7480', fontWeight: '600' }}>Cancelar</Text></TouchableOpacity>
-                </ScrollView>
-              </View>
-            </View>
-          </ModalKB>
-
-          {!adicional ? (
-            <TouchableOpacity style={s.adBtn} onPress={() => setAdicional(true)}>
-              <Text style={s.adBtnT}>⚠️ Reportar trabajo adicional</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={{ marginTop: 12 }}>
-              <Text style={s.cardH}>Trabajo adicional (requiere autorización)</Text>
-              <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txtAd} onChangeText={setTxtAd} multiline
-                placeholder="Ej. Los discos están desgastados, se requiere rectificado" />
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                <TouchableOpacity style={[s.addAv, { backgroundColor: '#D97706' }]} onPress={reportarAdicional}><Text style={[s.addAvT, { color: '#fff' }]}>{puedeNotificar ? 'Notificar al cliente' : 'Enviar al administrador'}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.camBtn} onPress={() => setAdicional(false)}><Text style={{ fontWeight: '700' }}>✕</Text></TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {v.status === 'term' || v.status === 'ent' ? (
-            <View style={{ marginTop: 12, backgroundColor: '#e8f6ec', borderRadius: 12, padding: 14, alignItems: 'center' }}><Text style={{ color: '#0F6E56', fontWeight: '800', fontSize: 14 }}>✅ Trabajo culminado</Text></View>
-          ) : (
-            <TouchableOpacity style={{ marginTop: 12, backgroundColor: '#16A34A', borderRadius: 12, padding: 15, alignItems: 'center' }} onPress={culminarTrabajo} activeOpacity={0.85}>
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>✅ Trabajo culminado / terminado</Text>
-            </TouchableOpacity>
-          )}
 
           {(v.advances || []).length ? (
             <>
@@ -1453,51 +1397,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
             </View>
           ) : null}
 
-          <TouchableOpacity style={[s.actaBtn, { backgroundColor: '#16191d' }]} onPress={() => abrirEnNavegador(tallerId, v, 'trabajo')}>
-            <Text style={s.actaBtnT}>🌐 Avances realizados</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[s.actaBtn, { backgroundColor: '#5B3FC4', marginTop: 8 }]} onPress={() => setHistVehOpen(true)}>
-            <Text style={s.actaBtnT}>🚗 Historial de vehículo</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[s.actaBtn, { marginTop: 8 }]} onPress={() => compartirActaPDF(tallerId, v, 'acta')}>
-            <Text style={s.actaBtnT}>📄 Compartir acta (PDF)</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[s.actaBtn, { backgroundColor: '#2563EB', marginTop: 8 }]} onPress={() => compartirActaPDF(tallerId, v, 'trabajo')}>
-            <Text style={s.actaBtnT}>📋 Trabajo realizado con fotos (PDF)</Text>
-          </TouchableOpacity>
 
-          <HistorialVehiculo visible={histVehOpen} onClose={() => setHistVehOpen(false)} placa={v.plate} history={data.history || []} vehicles={data.vehicles || []} tallerId={tallerId} cur={cur} />
-
-          <ModalKB visible={!!editAv} transparent animationType="slide" onRequestClose={() => setEditAv(null)}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
-              <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '90%' }}>
-                <ScrollView>
-                  <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 10 }}>✏️ Editar avance</Text>
-                  {editAv ? (<>
-                    <Text style={{ fontWeight: '700', fontSize: 12.5, marginBottom: 4 }}>Comentario (aplica a todas las fotos)</Text>
-                    <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={editAv.t} onChangeText={(t) => setEditAv({ ...editAv, t })} multiline />
-                    {editAv.fotos.map((f, i) => (
-                      <View key={'f' + i} style={{ marginTop: 12 }}>
-                        <Image source={{ uri: f.url }} style={s.prev} />
-                        <TouchableOpacity onPress={() => setEditAv({ ...editAv, fotos: editAv.fotos.filter((_, k) => k !== i) })} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.6)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800' }}>✕</Text></TouchableOpacity>
-                        <TextInput style={[s.input, { marginTop: 6 }]} value={f.txt} placeholder={'💬 Comentario de la foto ' + (i + 1)} onChangeText={(t) => setEditAv({ ...editAv, fotos: editAv.fotos.map((x, k) => (k === i ? { ...x, txt: t } : x)) })} />
-                      </View>
-                    ))}
-                    {editAv.nuevas.map((f, i) => (
-                      <View key={'n' + i} style={{ marginTop: 12 }}>
-                        <Image source={{ uri: f.uri }} style={s.prev} />
-                        <TouchableOpacity onPress={() => setEditAv({ ...editAv, nuevas: editAv.nuevas.filter((_, k) => k !== i) })} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.6)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800' }}>✕</Text></TouchableOpacity>
-                        <TextInput style={[s.input, { marginTop: 6 }]} value={f.txt} placeholder="💬 Comentario de esta foto nueva" onChangeText={(t) => setEditAv({ ...editAv, nuevas: editAv.nuevas.map((x, k) => (k === i ? { ...x, txt: t } : x)) })} />
-                      </View>
-                    ))}
-                    <TouchableOpacity style={[s.camBtn, { marginTop: 12, alignItems: 'center' }]} onPress={agregarFotosEdit}><Text style={{ fontWeight: '700' }}>📷 Agregar más fotos</Text></TouchableOpacity>
-                    <TouchableOpacity style={[s.addAv, { marginTop: 14 }]} onPress={guardarEdicion} disabled={guardandoEdit}><Text style={s.addAvT}>{guardandoEdit ? 'Guardando…' : 'Guardar cambios'}</Text></TouchableOpacity>
-                  </>) : null}
-                  <TouchableOpacity style={{ marginTop: 10, alignItems: 'center', padding: 6 }} onPress={() => setEditAv(null)}><Text style={{ color: '#6b7480', fontWeight: '600' }}>Cancelar</Text></TouchableOpacity>
-                </ScrollView>
-              </View>
-            </View>
-          </ModalKB>
 
           {v.proximoMant ? (
             <View style={s.mantAviso}>
@@ -1507,6 +1407,129 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
           ) : null}
         </View>
       )}
+
+      <ModalKB visible={avanceModalOpen} transparent animationType="slide" onRequestClose={() => setAvanceModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '88%' }}>
+            <ScrollView>
+              <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 4 }}>Registrar avance</Text>
+              <Text style={{ fontSize: 12, color: '#6b7480', marginBottom: 12 }}>Escribe qué hiciste, y si quieres agrega una foto o video. Al final presiona Guardar.</Text>
+              <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={txt} onChangeText={setTxt} placeholder="Describe el avance…" multiline />
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <TouchableOpacity style={[s.camBtn, { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} onPress={pickFoto}><Text style={{ fontSize: 18 }}>{fotos.length ? '✅' : '📷'}</Text><Text style={{ fontWeight: '700' }}>{fotos.length ? fotos.length + (fotos.length === 1 ? ' foto' : ' fotos') + ' · agregar' : 'Agregar fotos'}</Text></TouchableOpacity>
+                {plan !== 'lite' ? <TouchableOpacity style={[s.camBtn, { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} onPress={pickVideo}><Text style={{ fontSize: 18 }}>{video ? '✅' : '🎥'}</Text><Text style={{ fontWeight: '700' }}>{video ? 'Video agregado' : 'Agregar video'}</Text></TouchableOpacity> : null}
+              </View>
+
+              {fotos.length ? (
+                <View style={{ marginTop: 10 }}>
+                  {fotos.map((f, i) => (
+                    <View key={f.uri + i} style={{ marginBottom: 10 }}>
+                      <View>
+                        <Image source={{ uri: f.uri }} style={s.prev} />
+                        <TouchableOpacity onPress={() => setFotos((prev) => prev.filter((_, k) => k !== i))} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.6)', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>✕</Text>
+                        </TouchableOpacity>
+                        {fotos.length > 1 ? <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,.6)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 11.5 }}>{i + 1} / {fotos.length}</Text></View> : null}
+                      </View>
+                      <TouchableOpacity onPress={() => setFotos((prev) => prev.map((x, k) => (k === i ? { ...x, abierto: !x.abierto } : x)))} style={{ marginTop: 6 }}>
+                        <Text style={{ color: '#2563EB', fontWeight: '700', fontSize: 12.5 }}>💬 {f.txt ? 'Comentario de esta foto ✓ (toca para editar)' : 'Escribir un comentario para esta foto'}</Text>
+                      </TouchableOpacity>
+                      {f.abierto ? (
+                        <TextInput style={[s.input, { marginTop: 6, minHeight: 50, textAlignVertical: 'top' }]} value={f.txt} multiline placeholder={'Comentario de la foto ' + (i + 1)}
+                          onChangeText={(t) => setFotos((prev) => prev.map((x, k) => (k === i ? { ...x, txt: t } : x)))} />
+                      ) : null}
+                    </View>
+                  ))}
+                  {fotos.length > 1 ? <Text style={{ color: '#6b7480', fontSize: 11.5, marginBottom: 6 }}>La descripción de arriba aplica a todas las fotos. Si quieres, también puedes escribir un comentario distinto en cada foto.</Text> : null}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 12.5, flex: 1 }}>✓ {fotos.length === 1 ? 'Foto cargada' : fotos.length + ' fotos cargadas'} — se guardan juntas en un solo avance</Text>
+                    <TouchableOpacity onPress={() => setFotos([])}><Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 12.5 }}>Quitar {fotos.length > 1 ? 'todas' : ''}</Text></TouchableOpacity>
+                  </View>
+                </View>
+              ) : null}
+              {video ? (
+                <View style={{ marginTop: 10 }}>
+                  <View>
+                    <Image source={{ uri: videoThumb || video }} style={s.prev} />
+                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ fontSize: 18, color: '#fff' }}>▶</Text>
+                      </View>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                    <Text style={{ color: '#16A34A', fontWeight: '700', fontSize: 12.5, flex: 1 }}>✓ Video cargado ({videoDuracionSeg}s) — se subirá al guardar</Text>
+                    <TouchableOpacity onPress={() => { setVideo(null); setVideoThumb(null); setVideoDuracionSeg(0); }}><Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 12.5 }}>Quitar</Text></TouchableOpacity>
+                  </View>
+                </View>
+              ) : null}
+
+              {puedeNotificar ? (
+                <TouchableOpacity onPress={() => setNotificarAhora(!notificarAhora)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12 }}>
+                  <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: notificarAhora ? '#16A34A' : '#c7ccd2', backgroundColor: notificarAhora ? '#16A34A' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{notificarAhora ? <Text style={{ fontWeight: '900', color: '#fff' }}>✓</Text> : null}</View>
+                  <View style={{ flex: 1 }}><Text style={{ fontWeight: '700', fontSize: 13.5 }}>🔔 Notificar este avance al cliente</Text><Text style={{ color: '#6b7480', fontSize: 11.5, marginTop: 2 }}>{notificarAhora ? (fotos.length > 1 ? 'Se enviarán las ' + fotos.length + ' fotos juntas.' : 'El cliente verá el título y podrá abrir el registro.') : 'Quedará solo en el taller; lo puedes notificar después.'}</Text></View>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity style={[s.addAv, { marginTop: 16 }]} onPress={guardarAvance} disabled={guardandoAvance}><Text style={s.addAvT}>{subiendoVideo ? 'Subiendo video…' : subiendoFotos ? subiendoFotos : guardandoAvance ? 'Guardando…' : 'Guardar'}</Text></TouchableOpacity>
+              <TouchableOpacity style={{ marginTop: 10, alignItems: 'center', padding: 6 }} onPress={() => setAvanceModalOpen(false)}><Text style={{ color: '#6b7480', fontWeight: '600' }}>Cancelar</Text></TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </ModalKB>
+
+      <HistorialVehiculo visible={histVehOpen} onClose={() => setHistVehOpen(false)} placa={v.plate} history={data.history || []} vehicles={data.vehicles || []} tallerId={tallerId} cur={cur} />
+
+      <ModalKB visible={!!editAv} transparent animationType="slide" onRequestClose={() => setEditAv(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '90%' }}>
+            <ScrollView>
+              <Text style={{ fontSize: 17, fontWeight: '800', marginBottom: 10 }}>✏️ Editar avance</Text>
+              {editAv ? (<>
+                <Text style={{ fontWeight: '700', fontSize: 12.5, marginBottom: 4 }}>Comentario (aplica a todas las fotos)</Text>
+                <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} value={editAv.t} onChangeText={(t) => setEditAv({ ...editAv, t })} multiline />
+                {editAv.fotos.map((f, i) => (
+                  <View key={'f' + i} style={{ marginTop: 12 }}>
+                    <Image source={{ uri: f.url }} style={s.prev} />
+                    <TouchableOpacity onPress={() => setEditAv({ ...editAv, fotos: editAv.fotos.filter((_, k) => k !== i) })} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.6)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800' }}>✕</Text></TouchableOpacity>
+                    <TextInput style={[s.input, { marginTop: 6 }]} value={f.txt} placeholder={'💬 Comentario de la foto ' + (i + 1)} onChangeText={(t) => setEditAv({ ...editAv, fotos: editAv.fotos.map((x, k) => (k === i ? { ...x, txt: t } : x)) })} />
+                  </View>
+                ))}
+                {editAv.nuevas.map((f, i) => (
+                  <View key={'n' + i} style={{ marginTop: 12 }}>
+                    <Image source={{ uri: f.uri }} style={s.prev} />
+                    <TouchableOpacity onPress={() => setEditAv({ ...editAv, nuevas: editAv.nuevas.filter((_, k) => k !== i) })} style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.6)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800' }}>✕</Text></TouchableOpacity>
+                    <TextInput style={[s.input, { marginTop: 6 }]} value={f.txt} placeholder="💬 Comentario de esta foto nueva" onChangeText={(t) => setEditAv({ ...editAv, nuevas: editAv.nuevas.map((x, k) => (k === i ? { ...x, txt: t } : x)) })} />
+                  </View>
+                ))}
+                <TouchableOpacity style={[s.camBtn, { marginTop: 12, alignItems: 'center' }]} onPress={agregarFotosEdit}><Text style={{ fontWeight: '700' }}>📷 Agregar más fotos</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.addAv, { marginTop: 14 }]} onPress={guardarEdicion} disabled={guardandoEdit}><Text style={s.addAvT}>{guardandoEdit ? 'Guardando…' : 'Guardar cambios'}</Text></TouchableOpacity>
+              </>) : null}
+              <TouchableOpacity style={{ marginTop: 10, alignItems: 'center', padding: 6 }} onPress={() => setEditAv(null)}><Text style={{ color: '#6b7480', fontWeight: '600' }}>Cancelar</Text></TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </ModalKB>
+
+      <ModalKB visible={reporteOpen} transparent animationType="slide" onRequestClose={() => setReporteOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 28 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <Text style={{ fontSize: 17, fontWeight: '800' }}>📑 Reporte · {v.model} {v.plate}</Text>
+              <TouchableOpacity onPress={() => setReporteOpen(false)}><Text style={{ fontSize: 22, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+            </View>
+            <TouchableOpacity style={[s.actaBtn, { backgroundColor: '#5B3FC4', marginTop: 10 }]} onPress={() => { setReporteOpen(false); setTimeout(() => setHistVehOpen(true), 250); }}>
+              <Text style={s.actaBtnT}>🚗 Historial de vehículo</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.actaBtn, { backgroundColor: '#16191d', marginTop: 8 }]} onPress={() => abrirEnNavegador(tallerId, v, 'trabajo')}>
+              <Text style={s.actaBtnT}>🌐 Avances realizados</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.actaBtn, { backgroundColor: '#16A34A', marginTop: 8 }]} onPress={() => compartirActaPDF(tallerId, v, 'trabajo')}>
+              <Text style={s.actaBtnT}>📄 Compartir acta (PDF con fotos)</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ModalKB>
 
       {/* Formulario de próximo mantenimiento (al terminar el trabajo) */}
       <ModalKB visible={mantOpen} transparent animationType="slide" onRequestClose={() => setMantOpen(false)}>
@@ -1562,6 +1585,13 @@ const s = StyleSheet.create({
   logout: { backgroundColor: '#fff', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 12 },
 
   jobWrap: { marginBottom: 14 },
+  ctrlBox: { marginTop: -6, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, borderLeftWidth: 6, padding: 14, paddingTop: 12 },
+  ctrlH: { fontSize: 13.5, fontWeight: '800', color: '#16191d', marginBottom: 2 },
+  ctrlBtn: { flex: 1, borderWidth: 1.5, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', minHeight: 62 },
+  ctrlIc: { fontSize: 20 },
+  ctrlT: { fontSize: 11.5, fontWeight: '800', marginTop: 3, textAlign: 'center' },
+  reporteBtn: { marginTop: 10, alignSelf: 'flex-end', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#c7ccd2', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 18 },
+  reporteT: { fontWeight: '800', fontSize: 13, color: '#16191d' },
   jobRow: { backgroundColor: '#fff', borderRadius: 18, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   avatar: { width: 52, height: 52, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   avatarT: { color: '#fff', fontWeight: '800', fontSize: 15 },

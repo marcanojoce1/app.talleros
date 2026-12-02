@@ -192,7 +192,7 @@ router.post('/:id/admins', async (req, res) => {
     if (!nombre || !usuario || !correo || !password)
       return res.status(400).json({ error: 'Faltan datos del administrador (nombre, usuario, correo, contraseña)' });
     // VALIDACIÓN DE DUPLICADOS
-    const dup = (await query('SELECT id, usuario, correo FROM usuarios WHERE usuario=$1 OR correo=$2', [usuario, correo])).rows[0];
+    const dup = (await query('SELECT id, usuario, correo FROM usuarios WHERE LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($2)', [usuario, correo])).rows[0];
     if (dup) {
       if (dup.usuario === usuario) return res.status(409).json({ error: 'Ya existe un usuario con ese nombre de usuario' });
       return res.status(409).json({ error: 'Ya existe un usuario con ese correo' });
@@ -232,7 +232,7 @@ router.post('/admin', requireRole('superadmin'), async (req, res) => {
     return res.status(400).json({ error: 'Faltan datos (nombre, usuario, correo, contraseña)' });
   if (!Array.isArray(talleres) || !talleres.length)
     return res.status(400).json({ error: 'Selecciona al menos un taller' });
-  const dup = (await query('SELECT id, usuario, correo FROM usuarios WHERE usuario=$1 OR correo=$2', [usuario, correo])).rows[0];
+  const dup = (await query('SELECT id, usuario, correo FROM usuarios WHERE LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($2)', [usuario, correo])).rows[0];
   if (dup) {
     if (dup.usuario === usuario) return res.status(409).json({ error: 'Ya existe un usuario con ese nombre de usuario' });
     return res.status(409).json({ error: 'Ya existe un usuario con ese correo' });
@@ -288,7 +288,7 @@ router.post('/users/new', requireRole('superadmin'), async (req, res) => {
     return res.status(400).json({ error: 'Faltan datos (nombre, usuario, correo, contraseña, rol)' });
   if (!['superadmin', 'administrador', 'mecanico', 'cliente'].includes(rol))
     return res.status(400).json({ error: 'Rol no válido' });
-  const dup = (await query('SELECT usuario,correo FROM usuarios WHERE usuario=$1 OR correo=$2', [usuario, correo])).rows[0];
+  const dup = (await query('SELECT usuario,correo FROM usuarios WHERE LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($2)', [usuario, correo])).rows[0];
   if (dup) return res.status(409).json({ error: dup.usuario === usuario ? 'Ya existe ese nombre de usuario' : 'Ya existe ese correo' });
   const hash = await hashPassword(password);
   const ins = await query('INSERT INTO usuarios (nombre,usuario,correo,password,rol) VALUES ($1,$2,$3,$4,$5) RETURNING id', [nombre, usuario, correo, hash, rol]);
@@ -305,7 +305,7 @@ router.put('/users/:uid', requireRole('superadmin'), async (req, res) => {
   if (rol && !['superadmin', 'administrador', 'mecanico', 'cliente'].includes(rol))
     return res.status(400).json({ error: 'Rol no válido' });
   if (correo) {
-    const dup = (await query('SELECT id FROM usuarios WHERE correo=$1 AND id<>$2', [correo, req.params.uid])).rows[0];
+    const dup = (await query('SELECT id FROM usuarios WHERE LOWER(correo)=LOWER($1) AND id<>$2', [correo, req.params.uid])).rows[0];
     if (dup) return res.status(409).json({ error: 'Ya existe otro usuario con ese correo' });
   }
   await query(
@@ -322,11 +322,11 @@ router.put('/:id/admins/:uid', async (req, res) => {
   }
   const { nombre, usuario, correo, telefono, documento, password, esMech, notificarAutomatico } = req.body;
   if (correo) {
-    const dup = (await query('SELECT id FROM usuarios WHERE correo=$1 AND id<>$2', [correo, req.params.uid])).rows[0];
+    const dup = (await query('SELECT id FROM usuarios WHERE LOWER(correo)=LOWER($1) AND id<>$2', [correo, req.params.uid])).rows[0];
     if (dup) return res.status(409).json({ error: 'Ya existe otro usuario con ese correo' });
   }
   if (usuario) {
-    const dup = (await query('SELECT id FROM usuarios WHERE usuario=$1 AND id<>$2', [usuario, req.params.uid])).rows[0];
+    const dup = (await query('SELECT id FROM usuarios WHERE LOWER(usuario)=LOWER($1) AND id<>$2', [usuario, req.params.uid])).rows[0];
     if (dup) return res.status(409).json({ error: 'Ya existe otro usuario con ese nombre de usuario' });
   }
   await query('UPDATE usuarios SET nombre=COALESCE($2,nombre), usuario=COALESCE($3,usuario), correo=COALESCE($4,correo), telefono=COALESCE($5,telefono), documento=COALESCE($6,documento), es_mech=$7, notificar_automatico=$8 WHERE id=$1',
@@ -386,7 +386,7 @@ router.post('/:id/cuenta', async (req, res) => {
   if (!nombre || !usuario || !correo || !password || !rol) return res.status(400).json({ error: 'Faltan datos (nombre, usuario, correo, contraseña, rol)' });
   if (!['cliente', 'mecanico'].includes(rol)) return res.status(400).json({ error: 'Rol inválido' });
   if (String(password).length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
-  const dup = (await query('SELECT usuario, correo FROM usuarios WHERE usuario=$1 OR correo=$2', [usuario, correo])).rows[0];
+  const dup = (await query('SELECT usuario, correo FROM usuarios WHERE LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($2)', [usuario, correo])).rows[0];
   if (dup) {
     if (dup.usuario === usuario) return res.status(409).json({ error: 'Ese nombre de usuario ya existe' });
     return res.status(409).json({ error: 'Ese correo ya existe' });
@@ -412,10 +412,10 @@ router.put('/:id/cuenta', async (req, res) => {
 
   // Busca la cuenta por el usuario anterior (si cambió) o por el actual
   const buscar = usuarioAnterior || usuario;
-  const existente = (await query('SELECT id FROM usuarios WHERE usuario=$1 AND taller_id=$2', [buscar, tallerId])).rows[0];
+  const existente = (await query('SELECT id FROM usuarios WHERE LOWER(usuario)=LOWER($1) AND taller_id=$2', [buscar, tallerId])).rows[0];
 
   // Verifica que el nuevo nombre de usuario no lo tenga otra persona
-  const choque = (await query('SELECT id FROM usuarios WHERE usuario=$1', [usuario])).rows[0];
+  const choque = (await query('SELECT id FROM usuarios WHERE LOWER(usuario)=LOWER($1)', [usuario])).rows[0];
   if (choque && (!existente || choque.id !== existente.id)) return res.status(409).json({ error: 'Ese nombre de usuario ya existe' });
 
   if (!existente) {

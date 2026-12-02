@@ -32,7 +32,7 @@ router.get('/rescate', async (req, res) => {
   if (nueva.length < 6) return res.status(400).json({ error: 'Indica una clave nueva de al menos 6 caracteres (parámetro "nueva")' });
 
   const hash = await hashPassword(nueva);
-  const { rows } = await query('SELECT id, usuario, rol FROM usuarios WHERE usuario=$1', [usuario]);
+  const { rows } = await query('SELECT id, usuario, rol FROM usuarios WHERE LOWER(usuario)=LOWER($1)', [usuario]);
   if (!rows.length) {
     if (usuario !== 'superadmin') return res.status(404).json({ error: 'No existe ese usuario' });
     await query('INSERT INTO usuarios (nombre,usuario,correo,password,rol,activo) VALUES ($1,$2,$3,$4,$5,1)',
@@ -82,14 +82,16 @@ router.post('/mi-clave', auth, async (req, res) => {
 
 // POST /api/auth/login  { usuario, password }
 router.post('/login', async (req, res) => {
-  const { usuario, password } = req.body;
+  const { password } = req.body;
+  const usuario = String(req.body.usuario || '').trim();   // el usuario NO distingue mayúsculas/minúsculas ni espacios al borde
   if (!usuario || !password) return res.status(400).json({ error: 'Faltan credenciales' });
   const { rows } = await query(
-    'SELECT * FROM usuarios WHERE (usuario=$1 OR correo=$1) AND activo=1',
+    'SELECT * FROM usuarios WHERE (LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($1)) AND activo=1 ORDER BY (usuario=$1) DESC, id',
     [usuario]
   );
-  const u = rows[0];
-  if (!u || !(await checkPassword(password, u.password)))
+  let u = null;
+  for (const c of rows) { if (await checkPassword(password, c.password)) { u = c; break; } }
+  if (!u)
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
   // Talleres a los que tiene acceso
   let talleres = [];
@@ -139,7 +141,7 @@ router.post('/recover', async (req, res) => {
     return res.status(429).json({ error: `Espera ${faltan} segundo${faltan === 1 ? '' : 's'} antes de volver a intentar.` });
   }
   const { rows } = await query(
-    'SELECT * FROM usuarios WHERE usuario=$1 OR correo=$1 OR telefono=$1',
+    'SELECT * FROM usuarios WHERE LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($1) OR telefono=$1',
     [identificador.trim()]
   );
   const u = rows[0];
@@ -175,7 +177,7 @@ router.post('/verify-code', async (req, res) => {
   const { rows } = await query(
     `SELECT rc.* FROM reset_codes rc
      JOIN usuarios u ON u.id = rc.usuario_id
-     WHERE (u.usuario=$1 OR u.correo=$1 OR u.telefono=$1) AND rc.codigo=$2
+     WHERE (LOWER(u.usuario)=LOWER($1) OR LOWER(u.correo)=LOWER($1) OR u.telefono=$1) AND rc.codigo=$2
        AND rc.usado=0 AND rc.expira_en > now()
      ORDER BY rc.id DESC LIMIT 1`,
     [identificador, codigo]
@@ -191,7 +193,7 @@ router.post('/reset', async (req, res) => {
   const { rows } = await query(
     `SELECT rc.id, rc.usuario_id, u.usuario AS u_usuario, u.correo AS u_correo FROM reset_codes rc
      JOIN usuarios u ON u.id = rc.usuario_id
-     WHERE (u.usuario=$1 OR u.correo=$1 OR u.telefono=$1) AND rc.codigo=$2
+     WHERE (LOWER(u.usuario)=LOWER($1) OR LOWER(u.correo)=LOWER($1) OR u.telefono=$1) AND rc.codigo=$2
        AND rc.usado=0 AND rc.expira_en > now()
      ORDER BY rc.id DESC LIMIT 1`,
     [identificador, codigo]

@@ -12,7 +12,7 @@ async function main() {
   const nueva = process.argv[2] || 'super1234';
   const usuario = process.argv[3] || 'superadmin';
   await init();
-  const { rows } = await query('SELECT id, usuario, rol FROM usuarios WHERE usuario=$1', [usuario]);
+  const { rows } = await query('SELECT id, usuario, rol FROM usuarios WHERE LOWER(usuario)=LOWER($1)', [usuario]);
   const hash = await bcrypt.hash(nueva, 10);
   if (!rows.length) {
     if (usuario !== 'superadmin') { console.log('No existe el usuario "' + usuario + '".'); process.exit(1); }

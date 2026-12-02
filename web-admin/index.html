@@ -2159,9 +2159,121 @@ function inits(n){return n.trim().split(/\s+/).map(w=>w[0]||'').slice(0,2).join(
 const AVCOLORS=["#2b3138","#2563EB","#16A34A","#D97706","#7c3aed","#0891b2","#db2777"];
 function estadoSel(id,act){return `<select id="${id}"><option value="1" ${act?'selected':''}>Activo</option><option value="0" ${act?'':'selected'}>Inactivo</option></select>`;}
 // Clientes
+
+/* ===== Lectura de documentos con foto (OCR en el navegador) ===== */
+const sinAcentos = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const N = (t) => sinAcentos(t).toUpperCase().replace(/\s+/g, ' ').trim();
+const limpiar = (t) => String(t || '').replace(/[|_]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s:.\-]+|[\s:.\-]+$/g, '').trim();
+const bonito = (t) => limpiar(t).toLowerCase().replace(/(^|\s)([a-zñáéíóú])/g, (m, a, b) => a + b.toUpperCase());
+
+// Todas las etiquetas que podemos encontrar (sirve para no confundir una etiqueta con un valor)
+const ETIQUETAS = ['PLACA', 'SERIAL', 'N.I.V', 'NIV', 'VIN', 'CARROCERIA', 'MOTOR', 'MARCA', 'MODELO', 'ANO', 'COLOR', 'CLASE', 'TIPO', 'USO', 'PROPIETARIO', 'NOMBRES', 'NOMBRE', 'APELLIDOS', 'APELLIDO', 'PRENOMBRES', 'CEDULA', 'C.I', 'DNI', 'FECHA', 'SERVICIO', 'PUESTOS', 'CAPACIDAD', 'PESO', 'VERSION', 'COMBUSTIBLE', 'CILINDROS', 'DOMICILIO', 'DIRECCION', 'NACIONALIDAD', 'SEXO', 'ESTADO'];
+const esEtiqueta = (linea) => {
+  const n = N(linea).replace(/[:.]/g, '');
+  if (n.length > 28) return false;
+  return ETIQUETAS.some((e) => { const x = e.replace(/\./g, ''); return n === x || (n.startsWith(x + ' ') && n.length <= x.length + 14); });
+};
+
+// Busca el valor de una etiqueta: en la misma línea (después de ":" o espacio) o, si no hay, en la línea siguiente.
+function valorDe(lineas, etiquetas, validar) {
+  const pats = etiquetas.map((e) => new RegExp('(^|[^A-Z])' + e.replace(/\./g, '\\.?').replace(/ /g, '\\s*') + '(?![A-Z])\\s*[:\\-.]*\\s*(.*)$'));
+  for (let i = 0; i < lineas.length; i++) {
+    const orig = String(lineas[i]);
+    const n = sinAcentos(orig).toUpperCase();      // misma longitud que el original
+    for (const p of pats) {
+      const m = n.match(p);
+      if (!m) continue;
+      const resto = limpiar(orig.slice(n.length - (m[2] || '').length));
+      if (resto && resto.length >= 2 && !esEtiqueta(resto) && (!validar || validar(resto))) return resto;
+      for (let k = i + 1; k <= i + 2 && k < lineas.length; k++) {
+        const sig = limpiar(lineas[k]);
+        if (!sig || sig.length < 2) continue;
+        if (esEtiqueta(sig)) break;
+        if (!validar || validar(sig)) return sig;
+      }
+    }
+  }
+  return '';
+}
+
+function parseVehiculo(lineas) {
+  const texto = N(lineas.join('\n')).replace(/[Oo](?=\d{3})/g, '0');
+  const out = {};
+  // Placa (Venezuela nueva AB123CD, antigua ABC12D / 12ABC3, Perú ABC-123)
+  const pRe = /\b([A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{2}[A-Z]?|\d{2}[A-Z]{2}\d{2}[A-Z]?|[A-Z0-9]{3}-\d{3})\b/;
+  const pLab = valorDe(lineas, ['PLACA', 'PLACAS'], (v) => pRe.test(N(v).replace(/\s/g, '')));
+  const pm = pLab ? N(pLab).replace(/\s/g, '').match(pRe) : texto.match(pRe);
+  if (pm) out.plate = pm[1];
+  // VIN / serial de carrocería (17 caracteres)
+  const vin = valorDe(lineas, ['SERIAL N.I.V', 'SERIAL NIV', 'N.I.V', 'NIV', 'VIN', 'SERIAL DE CARROCERIA', 'SERIAL CARROCERIA', 'N SERIE', 'NRO SERIE', 'SERIAL'], (v) => /[A-Z0-9]{11,17}/.test(N(v).replace(/\s/g, '')));
+  const vm = (vin ? N(vin).replace(/\s/g, '') : '').match(/[A-HJ-NPR-Z0-9]{17}/) || texto.replace(/[\s-]/g, '').match(/[A-HJ-NPR-Z0-9]{17}/);
+  if (vm) out.vin = vm[0]; else if (vin) out.vin = N(vin).replace(/\s/g, '');
+  const marca = valorDe(lineas, ['MARCA'], (v) => !/\d{5,}/.test(v));
+  if (marca) out.marca = bonito(marca);
+  const modelo = valorDe(lineas, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()));
+  if (modelo) out.modelo = bonito(modelo);
+  const anio = valorDe(lineas, ['ANO DE FABRICACION', 'ANO MODELO', 'ANO FABRICACION', 'ANO', 'FABRICACION'], (v) => /(19|20)\d{2}/.test(v));
+  const am = anio && anio.match(/(19|20)\d{2}/);
+  if (am) out.anio = am[0];
+  const color = valorDe(lineas, ['COLOR'], (v) => /^[A-Za-zÁÉÍÓÚÑáéíóúñ\s/\-]{3,25}$/.test(v));
+  if (color) out.color = bonito(color);
+  const prop = valorDe(lineas, ['PROPIETARIO', 'NOMBRE DEL PROPIETARIO', 'NOMBRES Y APELLIDOS', 'NOMBRE'], (v) => /[A-Za-zÁÉÍÓÚÑ]{3,}/.test(v) && !/\d{4,}/.test(v));
+  if (prop) out.propietario = bonito(prop);
+  return out;
+}
+
+function parsePersona(lineas) {
+  const out = {};
+  const texto = lineas.join('\n');
+  // Documento: cédula venezolana V-12.345.678 / E-84.123.456 ; DNI de 8 dígitos
+  const ced = N(texto).match(/\b([VE])\s*[-.:]?\s*(\d{1,2}[.\s]?\d{3}[.\s]?\d{3})\b/);
+  if (ced) { out.documento = ced[2].replace(/\D/g, ''); out.tipoDoc = ced[1] === 'E' ? 'Cédula E' : 'Cédula V'; }
+  else {
+    const lab = valorDe(lineas, ['DNI', 'DOCUMENTO', 'CEDULA', 'C.I', 'N DE DOCUMENTO', 'NUMERO'], (v) => /\d{6,}/.test(v));
+    const dm = (lab || texto).replace(/[.\s]/g, ' ').match(/\b\d{8,10}\b|\b\d{2}\s?\d{3}\s?\d{3}\b/);
+    if (dm) out.documento = dm[0].replace(/\D/g, '');
+  }
+  const soloLetras = (v) => /^[A-Za-zÁÉÍÓÚÑáéíóúñ\s'.]{2,60}$/.test(v.trim());
+  const ap = valorDe(lineas, ['APELLIDOS', 'APELLIDO', 'PRIMER APELLIDO'], soloLetras);
+  const nom = valorDe(lineas, ['PRENOMBRES', 'PRE NOMBRES', 'NOMBRES', 'NOMBRE'], soloLetras);
+  if (ap) out.apellidos = bonito(ap);
+  if (nom) out.nombres = bonito(nom);
+  if (out.nombres || out.apellidos) out.nombre = limpiar((out.nombres || '') + ' ' + (out.apellidos || ''));
+  return out;
+}
+
+
+let _tessProm=null;
+function cargarTesseract(){if(window.Tesseract)return Promise.resolve();if(_tessProm)return _tessProm;
+  _tessProm=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>{_tessProm=null;ko(new Error('No se pudo cargar el lector de texto (revisa tu internet).'));};document.head.appendChild(s);});return _tessProm;}
+function escanearDoc(tipo){
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.setAttribute('capture','environment');
+  inp.onchange=async()=>{const f=inp.files&&inp.files[0];if(!f)return;
+    try{toast('Leyendo el documento… (la primera vez puede tardar un poco)');await cargarTesseract();
+      const r=await Tesseract.recognize(f,'spa');
+      const lineas=String(r.data.text||'').split('\n').map(x=>x.trim()).filter(Boolean);
+      const d=tipo==='vehiculo'?parseVehiculo(lineas):parsePersona(lineas);
+      if(!Object.keys(d).length){toast('No pude leer datos. Prueba con más luz y el documento plano, o escríbelos a mano.');return;}
+      if(tipo==='vehiculo')llenarVehiculoOCR(d);else llenarPersonaOCR(d);
+      toast('Datos leídos ✓ Revisa que estén correctos antes de guardar');
+    }catch(e){toast(e.message||'No se pudo leer la foto');}};
+  inp.click();}
+function _setV(id,v){const e=document.getElementById(id);if(e&&v!=null&&v!=='')e.value=v;}
+function llenarPersonaOCR(d){_setV('clN',d.nombre);_setV('clD',d.documento);
+  if(d.tipoDoc){const s=document.getElementById('clTD');if(s)[...s.options].forEach(o=>{if(o.text===d.tipoDoc)s.value=o.value||o.text;});}}
+function llenarVehiculoOCR(d){const q=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+  _setV('veP',d.plate);_setV('veY',d.anio);_setV('veVin',d.vin);_setV('veC',d.color);
+  if(d.marca){const s=document.getElementById('veMarca');if(s){let o=[...s.options].find(x=>q(x.text)===q(d.marca));if(!o){o=new Option(d.marca,d.marca);s.add(o);
+      if(!store.config.marcas.some(m=>q(m.marca)===q(d.marca)))store.config.marcas.push({marca:d.marca,modelos:[]});}
+    s.value=o.value;try{vehModelos(s.value);}catch(e){}
+    if(d.modelo){const m=document.getElementById('veModelo');if(m){let mo=[...m.options].find(x=>q(x.text)===q(d.modelo));if(!mo){mo=new Option(d.modelo,d.modelo);m.add(mo);
+        const mm=store.config.marcas.find(x=>q(x.marca)===q(s.value));if(mm&&!(mm.modelos||[]).some(x=>q(x)===q(d.modelo)))(mm.modelos=mm.modelos||[]).push(d.modelo);}
+      m.value=mo.value;}}}}
+  if(d.propietario){const so=document.getElementById('veO');if(so){const p=q(d.propietario);const o=[...so.options].find(x=>{const n=q(x.text);return n&&(n.includes(p)||p.includes(n));});if(o)so.value=o.value;else toast('Propietario en el carnet: '+d.propietario+' (no está registrado como cliente)');}}}
 function openClientForm(id){const c=id?store.clients.find(x=>x.id===id):null;const act=c?c.activo!==false:true;
   document.getElementById('modalH').innerHTML=`<h2>${c?'Editar':'Nuevo'} cliente</h2>`;
   document.getElementById('modalB').innerHTML=`
+   <button type="button" class="wbtn wbtn-g" style="width:100%;justify-content:center;margin-bottom:12px;background:#EAF1FF;border-color:#93B8F5;color:#1D4ED8" onclick="escanearDoc('persona')">📷 Registrar con foto de la cédula / DNI</button>
    <div class="fld"><label>Nombre completo</label><input id="clN" value="${c?c.n:''}"></div>
    <div style="display:flex;gap:10px"><div class="fld" style="flex:1"><label>Tipo de documento</label><select id="clTD">${store.config.docTypes.map(t=>`<option ${c&&c.tipoDoc===t?'selected':''}>${t}</option>`).join('')}</select></div><div class="fld" style="flex:1"><label>Número</label><input id="clD" value="${c?(c.doc||''):''}"></div></div>
    <div class="fld"><label>Teléfono / WhatsApp</label>
@@ -2345,6 +2457,7 @@ function openVehForm(id){const v=id?veh(id):null;const act=v?v.activo!==false:tr
   if(!store.config.tiposVeh)store.config.tiposVeh=[...TIPO_VEH];
   document.getElementById('modalH').innerHTML=`<h2>${v?'Editar':'Nuevo'} vehículo</h2>`;
   document.getElementById('modalB').innerHTML=`
+   <button type="button" class="wbtn wbtn-g" style="width:100%;justify-content:center;margin-bottom:12px;background:#EAF1FF;border-color:#93B8F5;color:#1D4ED8" onclick="escanearDoc('vehiculo')">📷 Registrar con foto del carnet del vehículo</button>
    <div class="fld"><label>Propietario</label>
      <input id="veOBusca" placeholder="Buscar por nombre, cédula o teléfono…" autocomplete="off" oninput="vehFiltrarSelectClientes(this.value)" style="margin-bottom:8px">
      <select id="veO" style="width:100%"></select>
@@ -3529,5 +3642,5 @@ document.addEventListener('DOMContentLoaded',_iconoTema);
     <div id="cotizarBody"></div>
   </div>
 </div>
-<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v285-b</div></body>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v285-c</div></body>
 </html>

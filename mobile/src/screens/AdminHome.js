@@ -8,6 +8,7 @@ import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe
 import { useTema } from '../theme';
 import { TrabajoCard } from './Home';
 import { HistorialVehiculo } from '../historial';
+import { BotonEscanear } from '../ocr';
 
 const STATUS = {
   espera: { l: 'En espera', c: '#64748B' }, rep: { l: 'En reparación', c: '#D97706' },
@@ -593,6 +594,19 @@ export default function AdminHomeScreen({ navigation, route }) {
                     const st = STATUS[item.status] || { l: item.status || '—', c: '#64748B' };
                     const cli = (data.clients || []).find((c) => c.n === item.owner);
                     const dias = item.ingreso ? Math.max(0, Math.floor((Date.now() - new Date(item.ingreso).getTime()) / 86400000)) : 0;
+                    if (item.status === 'rep' || item.status === 'wait') {
+                      return (
+                        <View key={item.id} style={{ marginBottom: 6 }}>
+                          {item.numOrden ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#0891b2', marginBottom: 2 }}>OS{String(item.numOrden).padStart(4, '0')} · 👤 {item.owner || 'Cliente'} · 🔧 {item.mech || 'sin técnico'}</Text> : null}
+                          <TrabajoCard v={item} i={0} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === item.owner)} abierto={trabajoId === item.id} onToggle={() => setTrabajoId(trabajoId === item.id ? null : item.id)} data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => {}} />
+                          <View style={[s.actions, { marginTop: -4, marginBottom: 12 }]}>
+                            <TouchableOpacity style={s.act} onPress={() => cambiarEstadoOrden(item.id, 'wait')}><Text style={s.actT}>Esp. repuesto</Text></TouchableOpacity>
+                            <TouchableOpacity style={s.act} onPress={() => abrirCambiarTecnico(item)}><Text style={s.actT}>🔧 Técnicos</Text></TouchableOpacity>
+                            <TouchableOpacity style={[s.act, s.actOk]} onPress={() => setModal({ tipo: 'pago', item })}><Text style={[s.actT, { color: '#fff' }]}>Cobrar y entregar</Text></TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    }
                     return (
                       <View key={item.id} style={s.ordCard}>
                         {item.numOrden ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#0891b2', marginBottom: 2 }}>OS{String(item.numOrden).padStart(4, '0')}</Text> : null}
@@ -668,27 +682,6 @@ export default function AdminHomeScreen({ navigation, route }) {
               );
             })}
           </ScrollView>
-          {(() => {
-            const vt = trabajoId != null ? V.find((x) => x.id === trabajoId) : null;
-            return (
-              <ModalKB visible={!!vt} transparent animationType="slide" onRequestClose={() => setTrabajoId(null)}>
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
-                  <View style={{ backgroundColor: '#f3f4f6', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 14, maxHeight: '94%' }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <Text style={s.h}>Trabajo en reparación</Text>
-                      <TouchableOpacity onPress={() => setTrabajoId(null)}><Text style={{ fontSize: 20, color: '#6b7480' }}>✕ Cerrar</Text></TouchableOpacity>
-                    </View>
-                    {vt ? (
-                      <ScrollView keyboardShouldPersistTaps="handled">
-                        <TrabajoCard v={vt} i={0} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === vt.owner)} abierto onToggle={() => {}} data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => {}} />
-                        <View style={{ height: 30 }} />
-                      </ScrollView>
-                    ) : null}
-                  </View>
-                </View>
-              </ModalKB>
-            );
-          })()}
           <ModalKB visible={resumenOpen} transparent animationType="slide" onRequestClose={() => setResumenOpen(false)}>
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
               <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 30, maxHeight: '80%' }}>
@@ -2905,6 +2898,7 @@ function Usuarios({ esSuper, taller }) {
               <Text style={s.label}>Taller</Text>
               <Dropdown value={nombreTaller(f.tallerId)} options={talleresList.map((t) => t.nombre)} onChange={(v) => { const t = talleresList.find((x) => x.nombre === v); setF({ ...f, tallerId: t ? t.id : null }); }} placeholder="Selecciona el taller" />
             </>) : null}
+            <BotonEscanear tipo="persona" onDatos={(d) => setF((o) => ({ ...o, ...(d.nombre ? { nombre: d.nombre } : {}), ...(d.documento ? { documento: d.documento } : {}) }))} />
             <Text style={s.label}>Nombre</Text><TextInput style={s.input} value={f.nombre} onChangeText={(v) => setF({ ...f, nombre: v })} />
             <Text style={s.label}>Documento</Text><TextInput style={s.input} value={f.documento} onChangeText={(v) => setF({ ...f, documento: v })} />
             <Text style={s.label}>Usuario (nick de acceso)</Text><TextInput style={s.input} value={f.usuario} onChangeText={(v) => setF({ ...f, usuario: v })} autoCapitalize="none" />
@@ -3094,6 +3088,33 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
     return {};
   });
   const set = (k, v) => setF((o) => ({ ...o, [k]: v }));
+  // Datos leídos de la foto del carnet del vehículo
+  const alLeerVehiculo = (d) => {
+    const quitar = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const cambios = {};
+    if (d.plate) cambios.plate = d.plate;
+    if (d.vin) cambios.vin = d.vin;
+    if (d.anio) cambios.anio = d.anio;
+    if (d.color) cambios.color = d.color;
+    let lista = marOpts;
+    if (d.marca) {
+      let ex = lista.find((x) => quitar(etiqueta(x)) === quitar(d.marca));
+      if (!ex) { ex = { marca: d.marca, modelos: [] }; lista = [...lista, ex]; }
+      const nombreMarca = etiqueta(ex);
+      cambios.marca = nombreMarca;
+      if (d.modelo) {
+        cambios.modelo = d.modelo;
+        if (!((ex.modelos || []).some((m) => quitar(m) === quitar(d.modelo)))) lista = lista.map((x) => (x === ex ? { marca: nombreMarca, modelos: [...((x && x.modelos) || []), d.modelo] } : x));
+      }
+    } else if (d.modelo) cambios.modelo = d.modelo;
+    if (lista !== marOpts) setMarOpts(lista);
+    if (d.propietario) {
+      const p = quitar(d.propietario);
+      const c = (data.clients || []).find((x) => { const n = quitar(x.n); return n && (n.includes(p) || p.includes(n)); });
+      if (c) cambios.owner = c.n; else Alert.alert('Propietario en el carnet', d.propietario + '\n\nNo está registrado como cliente. Regístralo primero o elígelo manualmente.');
+    }
+    setF((o) => ({ ...o, ...cambios }));
+  };
   const cfgMerge = { ...cfg, especialidades: espOpts, marcas: marOpts };
   // Repuestos y materiales usados en la reparación (se cobran junto con el servicio y quedan guardados para reutilizarlos)
   const [mats, setMats] = useState([]); // [{ nombre, precio, cant }]
@@ -3234,6 +3255,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
           </View>
           <ScrollView style={{ maxHeight: 480 }}>
             {tipo === 'cliente' && (<>
+              <BotonEscanear tipo="persona" onDatos={(d) => { if (d.nombre) set('n', d.nombre); if (d.documento) set('doc', d.documento); if (d.tipoDoc) set('tipoDoc', d.tipoDoc); }} />
               <Text style={s.label}>Nombre completo *</Text><TextInput style={s.input} value={f.n} onChangeText={(v) => set('n', v)} />
               <Dropdown label="Tipo de documento" value={f.tipoDoc} onChange={(v) => set('tipoDoc', v)} options={TIPO_DOC} placeholder="Selecciona" />
               <Text style={s.label}>Número de documento</Text><TextInput style={s.input} value={f.doc} onChangeText={(v) => set('doc', v)} />
@@ -3256,6 +3278,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
               </View>
             </>)}
             {tipo === 'vehiculo' && (<>
+              <BotonEscanear tipo="vehiculo" onDatos={alLeerVehiculo} />
               <Dropdown label="Propietario" obligatorio value={f.owner} onChange={(v) => set('owner', v)}
                 options={(data.clients || []).map((c) => c.n)} placeholder="Selecciona el propietario"
                 textoVacio="Aún no hay clientes. Regístralos primero." />
@@ -3275,6 +3298,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
               <Dropdown label="Tipo de vehículo" value={f.tipoVeh || 'Automóvil'} options={TIPO_VEH} onChange={(v) => set('tipoVeh', v)} />
             </>)}
             {tipo === 'mecanico' && (<>
+              <BotonEscanear tipo="persona" onDatos={(d) => { if (d.nombre) set('n', d.nombre); if (d.documento) set('doc', d.documento); }} />
               <Text style={s.label}>Nombre completo *</Text><TextInput style={s.input} value={f.n} onChangeText={(v) => set('n', v)} />
               <Dropdown label="Especialidad" value={f.sp} onChange={(v) => set('sp', v)} options={espOpts} placeholder="Selecciona la especialidad" onAdd={(t) => setEspOpts([...espOpts, t])} />
               <Text style={s.label}>Documento</Text><TextInput style={s.input} value={f.doc} onChangeText={(v) => set('doc', v)} />
