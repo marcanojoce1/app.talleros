@@ -7,7 +7,7 @@ import * as VideoThumbnails from 'expo-video-thumbnails';
 import { api, getState, getStateCache, putState, clearSession, getApiUrl, registrarNotificacionesPush } from '../api';
 import { compartirActaPDF, abrirEnNavegador, urlDocumento, subirMedia } from '../acta';
 import { HistorialVehiculo, normPlaca } from '../historial';
-import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calendario, ModalKB, VisorFoto } from '../ui';
+import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calendario, ModalKB, VisorFoto, fmtFH } from '../ui';
 import { useTema } from '../theme';
 
 // El cliente solo ve los avances aprobados: los que el técnico dejó pendientes de revisión no se muestran hasta que el administrador los notifique.
@@ -107,6 +107,7 @@ export default function HomeScreen({ navigation, route }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [fotoAmpliada, setFotoAmpliada] = useState(null);
   const [histPlaca, setHistPlaca] = useState(null);
+  const [detOculto, setDetOculto] = useState({});
   const [sosOpen, setSosOpen] = useState(false);
   const [sosVeh, setSosVeh] = useState(null);
   const [sosDesc, setSosDesc] = useState('');
@@ -564,7 +565,7 @@ export default function HomeScreen({ navigation, route }) {
           return (
             <View key={v.id}>
               {/* Tarjeta oscura principal */}
-              <View style={s.heroCard}>
+              <TouchableOpacity activeOpacity={0.9} style={s.heroCard} onPress={() => setDetOculto((p) => ({ ...p, [v.id]: !p[v.id] }))}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={s.heroPlate}>{v.plate}</Text>
                   <View style={[s.pill, { backgroundColor: st.bg }]}><Text style={[s.pillT, { color: st.c }]}>● {st.l}</Text></View>
@@ -583,12 +584,12 @@ export default function HomeScreen({ navigation, route }) {
                   <View><Text style={s.heroLbl}>Fecha de ingreso</Text><Text style={s.heroVal}>{fechaCorta(v.ingreso)}</Text></View>
                   <View style={{ flex: 1 }}><Text style={s.heroLbl}>Último avance</Text><Text style={s.heroVal} numberOfLines={1}>{(v.advances || []).length ? ((v.advances.filter(avVisibleCliente).slice(-1)[0] || {}).ago || (v.advances.filter(avVisibleCliente).slice(-1)[0] || {}).t || 'Sin avances') : 'Sin avances'}</Text></View>
                 </View>
-                <Text style={{ color: '#F5B700', fontWeight: '800', fontSize: 12.5, marginTop: 10 }}>Toca para ver más detalles ↓ (avisos y fotos abajo)</Text>
+                <Text style={{ color: '#F5B700', fontWeight: '800', fontSize: 12.5, marginTop: 10 }}>{detOculto[v.id] ? '▾ Toca para ver más detalles' : '▴ Toca para ocultar'}</Text>
                 <Text style={[s.heroLbl, { marginTop: 12 }]}>🔧 Técnico: {v.mech || 'por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}</Text>
-              </View>
+              </TouchableOpacity>
 
               {/* Técnico asignado + seguimiento */}
-              <View style={s.card}>
+              {detOculto[v.id] ? null : <View style={s.card}>
                 <Text style={s.cardH}>Técnico asignado</Text>
                 <Text style={s.cardTxt}>{v.mech || 'Por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}{v.motivo ? ' · ' + v.motivo : ''}</Text>
 
@@ -596,61 +597,60 @@ export default function HomeScreen({ navigation, route }) {
                 {(() => {
                   const avsCli = (v.advances || []).map((a, k) => ({ a, k })).filter(({ a }) => avVisibleCliente(a));
                   if (!avsCli.length) return <Text style={s.muted}>Por ahora no hay avisos. Cuando el taller te notifique un avance, aparecerá aquí.</Text>;
-                  return [...avsCli].reverse().map(({ a, k }) => {
+                  // Lo más nuevo SIEMPRE arriba (por fecha; si no hay fecha, por orden de llegada)
+                  const ordenados = [...avsCli].sort((x, y) => ((y.a.at || 0) - (x.a.at || 0)) || (y.k - x.k));
+                  return ordenados.map(({ a, k }, pos) => {
                     const clave = v.id + '-' + k;
-                    const abierto = !!avAbierto[clave];
                     const pendResp = a.type === 'atencion' && !a.respondido;
+                    const fotos = fotosDe(a);
                     return (
-                      <View key={clave} style={{ borderBottomWidth: 1, borderColor: '#f1f3f5', paddingVertical: 8 }}>
-                        <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} activeOpacity={0.7} onPress={() => setAvAbierto((p) => ({ ...p, [clave]: !p[clave] }))}>
+                      <View key={clave} style={{ borderBottomWidth: 1, borderColor: '#f1f3f5', paddingVertical: 12 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                           <View style={[s.timeIcon, { backgroundColor: a.type === 'nota' ? '#e9f0fe' : a.type === 'atencion' ? '#fdecec' : '#fdf1e1' }]}>
                             <Text style={{ fontSize: 14 }}>{a.type === 'nota' ? '📝' : a.type === 'atencion' ? '⚠️' : '🔧'}</Text>
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={s.timeT}>{a.t}</Text>
-                            <Text style={s.timeM}>{a.ago || ''}{pendResp ? (a.ago ? ' · ' : '') + '⚠️ Requiere tu respuesta' : ''}</Text>
-                            {!abierto ? <Text style={s.verFoto}>Toca para ver el registro</Text> : null}
+                            <Text style={s.timeM}>{a.at ? '🕒 ' + fmtFH(a.at) : (a.ago || '')}{pendResp ? ' · ⚠️ Requiere tu respuesta' : ''}</Text>
                           </View>
-          <Text style={{ color: '#9aa3ad', fontSize: 16 }}>{abierto ? '▴' : '▾'}</Text>
-                        </TouchableOpacity>
-                        {abierto ? (
-                          <View style={{ marginTop: 8, paddingLeft: 4 }}>
-                            {a.m ? <Text style={s.timeM}>{a.m}</Text> : null}
-                            {fotosDe(a).length > 1 ? <Text style={{ fontSize: 12, color: '#2563EB', fontWeight: '700', marginBottom: 4 }}>📷 {fotosDe(a).length} fotos de este avance</Text> : null}
-                            {fotosDe(a).map((u, fi) => (
-                              <View key={fi}>
-                                <TouchableOpacity onPress={() => setFotoAmpliada(u)}><Image source={{ uri: u }} style={s.timeFoto} /><Text style={s.verFoto}>👁 Toca para ampliar{fotosDe(a).length > 1 ? ' (' + (fi + 1) + '/' + fotosDe(a).length + ')' : ''}</Text></TouchableOpacity>
-                                {a.fotosTxt && a.fotosTxt[fi] ? <Text style={{ fontSize: 12.5, color: '#3a4048', marginBottom: 6 }}>💬 {a.fotosTxt[fi]}</Text> : null}
-                              </View>
-                            ))}
-                            {a.video ? (
-                              <TouchableOpacity onPress={() => a.video && Linking.openURL(a.video).catch(() => Alert.alert('No se pudo abrir', 'Intenta de nuevo.'))}>
-                                <View>
-                                  <Image source={{ uri: a.videoThumb || a.video }} style={s.timeFoto} />
-                                  <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-                                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
-                                      <Text style={{ fontSize: 16, color: '#fff' }}>▶</Text>
-                                    </View>
+                          {pos === 0 ? <View style={{ backgroundColor: '#16A34A', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 }}><Text style={{ color: '#fff', fontSize: 10.5, fontWeight: '800' }}>NUEVO</Text></View> : null}
+                        </View>
+                        <View style={{ marginTop: 8, paddingLeft: 4 }}>
+                          {a.m ? <Text style={s.timeM}>{a.m}</Text> : null}
+                          {fotos.length > 1 ? <Text style={{ fontSize: 12, color: '#2563EB', fontWeight: '700', marginBottom: 4 }}>📷 {fotos.length} fotos de este avance (la más reciente primero)</Text> : null}
+                          {[...fotos.map((u, fi) => ({ u, fi }))].reverse().map(({ u, fi }) => (
+                            <View key={fi}>
+                              <TouchableOpacity onPress={() => setFotoAmpliada(u)}><Image source={{ uri: u }} style={s.timeFoto} /><Text style={s.verFoto}>👁 Toca para ampliar{fotos.length > 1 ? ' (' + (fi + 1) + '/' + fotos.length + ')' : ''}</Text></TouchableOpacity>
+                              {a.fotosTxt && a.fotosTxt[fi] ? <Text style={{ fontSize: 12.5, color: '#3a4048', marginBottom: 6 }}>💬 {a.fotosTxt[fi]}</Text> : null}
+                            </View>
+                          ))}
+                          {a.video ? (
+                            <TouchableOpacity onPress={() => a.video && Linking.openURL(a.video).catch(() => Alert.alert('No se pudo abrir', 'Intenta de nuevo.'))}>
+                              <View>
+                                <Image source={{ uri: a.videoThumb || a.video }} style={s.timeFoto} />
+                                <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+                                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
+                                    <Text style={{ fontSize: 16, color: '#fff' }}>▶</Text>
                                   </View>
                                 </View>
-                                <Text style={s.verFoto}>▶ Toca para ver el video</Text>
-                              </TouchableOpacity>
-                            ) : null}
-                            {a.type === 'atencion' && !a.respondido ? (
-                              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                                <TouchableOpacity style={s.autBtn} onPress={() => responderAtencion(v, a, true)}><Text style={s.autBtnT}>✓ Autorizar</Text></TouchableOpacity>
-                                <TouchableOpacity style={[s.autBtn, { backgroundColor: '#dc2626' }]} onPress={() => responderAtencion(v, a, false)}><Text style={s.autBtnT}>✕ Denegar</Text></TouchableOpacity>
                               </View>
-                            ) : a.type === 'atencion' && a.respondido ? (
-                              <Text style={[s.timeM, { color: a.autorizado ? '#16A34A' : '#dc2626', fontWeight: '700', marginTop: 4 }]}>{a.autorizado ? '✓ Autorizado por ti' : '✕ Denegado por ti'}</Text>
-                            ) : null}
-                          </View>
-                        ) : null}
+                              <Text style={s.verFoto}>▶ Toca para ver el video</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                          {a.type === 'atencion' && !a.respondido ? (
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                              <TouchableOpacity style={s.autBtn} onPress={() => responderAtencion(v, a, true)}><Text style={s.autBtnT}>✓ Autorizar</Text></TouchableOpacity>
+                              <TouchableOpacity style={[s.autBtn, { backgroundColor: '#dc2626' }]} onPress={() => responderAtencion(v, a, false)}><Text style={s.autBtnT}>✕ Denegar</Text></TouchableOpacity>
+                            </View>
+                          ) : a.type === 'atencion' && a.respondido ? (
+                            <Text style={[s.timeM, { color: a.autorizado ? '#16A34A' : '#dc2626', fontWeight: '700', marginTop: 4 }]}>{a.autorizado ? '✓ Autorizado por ti' : '✕ Denegado por ti'}</Text>
+                          ) : null}
+                        </View>
                       </View>
                     );
                   });
                 })()}
-              </View>
+              </View>}
 
               {hist && +hist.saldo > 0 ? (
                 <View style={[s.card, { borderColor: '#f3d79a', backgroundColor: '#fffaf0' }]}>
@@ -995,6 +995,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
   const [subiendoVideo, setSubiendoVideo] = useState(false);
   const [guardandoAvance, setGuardandoAvance] = useState(false);
   const [avanceModalOpen, setAvanceModalOpen] = useState(false);
+  const [fotoZoomTC, setFotoZoomTC] = useState(null);
   const [adicional, setAdicional] = useState(false);
   const [histVehOpen, setHistVehOpen] = useState(false);
   const [reporteOpen, setReporteOpen] = useState(false);
@@ -1133,11 +1134,11 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
       const lista = Array.isArray(avance) ? avance : (avance ? [avance] : []);
       // Si el mecánico avanza o registra algo, el trabajo vuelve solo a "En reparación" (se quita "Esperando repuesto" / "En espera")
       if (!(cambios && cambios.status) && (!x.status || ['wait', 'espera', 'reprog'].includes(x.status)) && ((cambios && cambios.progress !== undefined) || lista.length)) nv.status = 'rep';
-      if (lista.length) nv.advances = [...(x.advances || []), ...lista.map((av) => ({ ...av, id: av.id || nuevoId(), notificadoCliente: notif ? visible : false, pendienteRevision: !!(notif && !puedeNotificar) }))];
+      if (lista.length) nv.advances = [...(x.advances || []), ...lista.map((av) => ({ ...av, id: av.id || nuevoId(), at: av.at || Date.now(), notificadoCliente: notif ? visible : false, pendienteRevision: !!(notif && !puedeNotificar) }))];
       return nv;
     });
     let notifs = data.notifs || [];
-    if (notif && visible) notifs = [...notifs, { owner: v.owner, veh: v.model, text: notif.text, time: 'ahora', read: false, atencion: !!notif.atencion, listo: !!notif.listo }];
+    if (notif && visible) notifs = [...notifs, { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), owner: v.owner, veh: v.model, text: notif.text, time: 'ahora', read: false, atencion: !!notif.atencion, listo: !!notif.listo }];
     guardar({ ...data, vehicles, notifs });
   };
 
@@ -1172,6 +1173,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
     const prox = { tipo: mantTipo || 'Mantenimiento general', km: mantKm || '—', fecha: mantFecha.trim(), creado: new Date().toLocaleDateString('es-VE'), mech: me.nombre || '' };
     const vehicles = (data.vehicles || []).map((x) => (x.id === v.id ? { ...x, proximoMant: prox } : x));
     const notifs = [...(data.notifs || []), {
+      id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(),
       owner: v.owner, veh: v.model,
       text: '🔔 Próximo mantenimiento: ' + prox.tipo + ' · ' + (prox.km !== '—' ? prox.km + ' km · ' : '') + 'para el ' + prox.fecha,
       time: 'ahora', read: false, mantenimiento: true, vence: prox.fecha,
@@ -1236,6 +1238,31 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
   const abrirEditar = (a, k) => {
     const real = (v.advances || []).length - 1 - k;
     setEditAv({ idx: real, id: a.id, t: a.t || '', fotos: fotosDe(a).map((u, i) => ({ url: u, txt: (a.fotosTxt && a.fotosTxt[i]) || '' })), nuevas: [] });
+  };
+  // Notificar al cliente (solo administrador): todas las fotos del avance, o una sola foto
+  const ejecutarNotificar = (real, fi) => {
+    const holder = { t: '🔧 Avance del trabajo' };
+    const vehicles = (data.vehicles || []).map((x) => {
+      if (x.id !== v.id) return x;
+      const orig = (x.advances || [])[real];
+      if (!orig) return x;
+      const fotos = fotosDe(orig);
+      const advances = (x.advances || []).slice();
+      if (fi != null && fotos.length > 1) {
+        const txts = orig.fotosTxt || [];
+        const resto = fotos.filter((_, k) => k !== fi); const restoTxt = txts.filter((_, k) => k !== fi);
+        advances[real] = { ...orig, foto: resto[0] || null, fotos: resto, fotosTxt: restoTxt.some(Boolean) ? restoTxt : undefined, editadoAt: Date.now() };
+        advances.push({ ...orig, id: nuevoId(), at: Date.now(), foto: fotos[fi], fotos: [fotos[fi]], fotosTxt: txts[fi] ? [txts[fi]] : undefined, pendienteRevision: false, notificadoCliente: true, editadoAt: Date.now() });
+        holder.t = '📷 Nueva foto de tu ' + v.model + (txts[fi] ? ': ' + txts[fi] : '');
+      } else {
+        advances[real] = { ...orig, pendienteRevision: false, notificadoCliente: true, editadoAt: Date.now() };
+        holder.t = orig.type === 'atencion' ? '⚠️ Se requiere tu atención: ' + (orig.m || orig.t || '') : (fotos.length ? '📷 ' + (orig.t || 'Avance del trabajo') + ' (' + fotos.length + ' foto' + (fotos.length > 1 ? 's' : '') + ')' : '🔧 ' + (orig.t || 'Avance del trabajo'));
+      }
+      return { ...x, advances };
+    });
+    const notifs = [...(data.notifs || []), { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), owner: v.owner, veh: v.model, text: holder.t, time: 'ahora', read: false }];
+    guardar({ ...data, vehicles, notifs });
+    Alert.alert('✅ Notificado', fi != null ? 'El cliente ya puede ver esa foto.' : 'El cliente ya puede ver este avance.');
   };
   const agregarFotosEdit = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -1393,28 +1420,45 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
           {(v.advances || []).length ? (
             <>
               <Text style={[s.cardH, { marginTop: 18 }]}>Historial del trabajo</Text>
-              {[...(v.advances || [])].reverse().map((a, k) => (
-                <View key={k} style={s.histRow}>
+              {[...(v.advances || [])].reverse().map((a, k) => {
+                const real = (v.advances || []).length - 1 - k;
+                const pend = !['recep', 'term', 'estado'].includes(a.type) && a.notificadoCliente !== true;
+                const fts = fotosDe(a);
+                return (
+                <View key={a.id || k} style={s.histRow}>
                   <View style={[s.histIcon, { backgroundColor: a.type === 'nota' ? '#e9f0fe' : a.type === 'atencion' ? '#fdecec' : a.type === 'term' ? '#e8f6ec' : '#fdf1e1' }]}>
                     <Text style={{ fontSize: 13 }}>{a.type === 'nota' ? '📝' : a.type === 'atencion' ? '⚠️' : a.type === 'term' ? '✅' : '🔧'}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.avT}>{a.t}</Text>
-                    <Text style={s.avM}>{a.m}{a.ago ? ' · ' + a.ago : ''}</Text>
-                    {fotosDe(a).length > 1 ? <Text style={{ fontSize: 11.5, color: '#2563EB', fontWeight: '700', marginTop: 4 }}>📷 {fotosDe(a).length} fotos · {a.t ? 'el comentario aplica a todas' : 'sin comentario general'}</Text> : null}
-                    {fotosDe(a).map((u, fi) => (
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.avT}>{a.t}</Text>
+                        <Text style={s.avM}>{a.m}{a.at ? ' · 🕒 ' + fmtFH(a.at) : (a.ago ? ' · ' + a.ago : '')}</Text>
+                      </View>
+                      {puedeNotificar && pend && (fts.length || a.type === 'nota' || a.type === 'atencion') ? (
+                        <TouchableOpacity onPress={() => ejecutarNotificar(real, null)} style={{ backgroundColor: '#fdf3e0', borderWidth: 1, borderColor: '#F5B700', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 9 }} activeOpacity={0.8}>
+                          <Text style={{ color: '#b45309', fontWeight: '800', fontSize: 11.5 }}>🔔 {fts.length > 1 ? 'Notificar todas (' + fts.length + ')' : 'Notificar'}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                    {fts.length > 1 ? <Text style={{ fontSize: 11.5, color: '#2563EB', fontWeight: '700', marginTop: 4 }}>📷 {fts.length} fotos · {a.t ? 'el comentario aplica a todas' : 'sin comentario general'}</Text> : null}
+                    {fts.map((u, fi) => (
                       <View key={fi}>
-                        <Image source={{ uri: u }} style={s.histFoto} />
+                        <TouchableOpacity activeOpacity={0.85} onPress={() => setFotoZoomTC(u)}><Image source={{ uri: u }} style={s.histFoto} /></TouchableOpacity>
                         {a.fotosTxt && a.fotosTxt[fi] ? <Text style={{ fontSize: 12, color: '#3a4048', marginTop: 2 }}>💬 {a.fotosTxt[fi]}</Text> : null}
+                        {puedeNotificar && pend && fts.length > 1 ? (
+                          <TouchableOpacity onPress={() => ejecutarNotificar(real, fi)} style={{ marginTop: 3, alignSelf: 'flex-start', backgroundColor: '#fdf3e0', borderRadius: 8, paddingVertical: 4, paddingHorizontal: 9 }}><Text style={{ color: '#b45309', fontWeight: '700', fontSize: 11.5 }}>🔔 Notificar solo esta foto</Text></TouchableOpacity>
+                        ) : null}
                       </View>
                     ))}
-                    {(a.type === 'nota' || fotosDe(a).length) && !['recep', 'term', 'estado', 'atencion'].includes(a.type) ? (
-                      <TouchableOpacity onPress={() => abrirEditar(a, k)} style={{ marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#f1f3f5', borderRadius: 8, paddingVertical: 5, paddingHorizontal: 10 }}><Text style={{ fontWeight: '700', fontSize: 12 }}>✏️ Editar{a.editado ? ' (editado)' : ''}</Text></TouchableOpacity>
+                    {(a.type === 'nota' || fts.length) && !['recep', 'term', 'estado', 'atencion'].includes(a.type) ? (
+                      <TouchableOpacity onPress={() => abrirEditar(a, k)} style={{ marginTop: 6, alignSelf: 'flex-start', backgroundColor: '#f1f3f5', borderRadius: 8, paddingVertical: 5, paddingHorizontal: 10 }}><Text style={{ fontWeight: '700', fontSize: 12 }}>✏️ Editar</Text></TouchableOpacity>
                     ) : null}
-                    {a.notificadoCliente === true ? <Text style={{ fontSize: 11, color: '#0F6E56', fontWeight: '700', marginTop: 3 }}>✅ Notificado al cliente</Text> : a.pendienteRevision ? <Text style={{ fontSize: 11, color: '#b45309', fontWeight: '700', marginTop: 3 }}>⏳ Esperando revisión del administrador</Text> : <Text style={{ fontSize: 11, color: '#6b7480', marginTop: 3 }}>Solo interno</Text>}
+                    {a.notificadoCliente === true ? <Text style={{ fontSize: 11, color: '#0F6E56', fontWeight: '700', marginTop: 3 }}>✅ Notificado al cliente</Text> : a.pendienteRevision ? <Text style={{ fontSize: 11, color: '#b45309', fontWeight: '700', marginTop: 3 }}>{puedeNotificar ? '⏳ Pendiente: toca Notificar para que el cliente lo vea' : '⏳ Esperando revisión del administrador'}</Text> : null}
                   </View>
                 </View>
-              ))}
+                );
+              })}
             </>
           ) : null}
 
@@ -1508,6 +1552,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
 
       <HistorialVehiculo visible={histVehOpen} onClose={() => setHistVehOpen(false)} placa={v.plate} history={data.history || []} vehicles={data.vehicles || []} tallerId={tallerId} cur={cur} />
 
+      <VisorFoto uri={fotoZoomTC} onClose={() => setFotoZoomTC(null)} />
       <ModalKB visible={!!editAv} transparent animationType="slide" onRequestClose={() => setEditAv(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.45)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '90%' }}>
@@ -1530,10 +1575,10 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
                     <TextInput style={[s.input, { marginTop: 6, minHeight: 100, textAlignVertical: 'top' }]} multiline value={f.txt} placeholder="💬 Comentario de esta foto nueva" onChangeText={(t) => setEditAv({ ...editAv, nuevas: editAv.nuevas.map((x, k) => (k === i ? { ...x, txt: t } : x)) })} />
                   </View>
                 ))}
-                <TouchableOpacity style={[s.camBtn, { marginTop: 12, alignItems: 'center' }]} onPress={agregarFotosEdit}><Text style={{ fontWeight: '700' }}>📷 Agregar más fotos</Text></TouchableOpacity>
-                <TouchableOpacity style={[s.addAv, { marginTop: 14 }]} onPress={guardarEdicion} disabled={guardandoEdit}><Text style={s.addAvT}>{guardandoEdit ? 'Guardando…' : 'Guardar cambios'}</Text></TouchableOpacity>
+                <TouchableOpacity style={{ marginTop: 14, backgroundColor: '#EAF1FF', borderWidth: 1.5, borderColor: '#2563EB', borderRadius: 12, paddingVertical: 13, alignItems: 'center' }} onPress={agregarFotosEdit} activeOpacity={0.8}><Text style={{ fontWeight: '800', fontSize: 15, color: '#1D4ED8' }}>📷  Agregar foto</Text></TouchableOpacity>
+                <TouchableOpacity style={{ marginTop: 10, backgroundColor: '#16A34A', borderRadius: 12, paddingVertical: 14, alignItems: 'center', opacity: guardandoEdit ? 0.6 : 1 }} onPress={guardarEdicion} disabled={guardandoEdit} activeOpacity={0.8}><Text style={{ fontWeight: '800', fontSize: 15, color: '#fff' }}>{guardandoEdit ? 'Guardando…' : '✔  Guardar cambios'}</Text></TouchableOpacity>
               </>) : null}
-              <TouchableOpacity style={{ marginTop: 10, alignItems: 'center', padding: 6 }} onPress={() => setEditAv(null)}><Text style={{ color: '#6b7480', fontWeight: '600' }}>Cancelar</Text></TouchableOpacity>
+              <TouchableOpacity style={{ marginTop: 10, marginBottom: 6, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#dc2626', borderRadius: 12, paddingVertical: 13, alignItems: 'center' }} onPress={() => setEditAv(null)} activeOpacity={0.8}><Text style={{ color: '#dc2626', fontWeight: '800', fontSize: 15 }}>✕  Cancelar</Text></TouchableOpacity>
             </ScrollView>
           </View>
         </View>

@@ -4,7 +4,7 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Ale
 import * as ImagePicker from 'expo-image-picker';
 import { api, getState, getStateCache, putState, clearSession, getApiUrl, registrarNotificacionesPush } from '../api';
 import { compartirActaPDF, abrirEnNavegador, compartirCotizacionPDF, compartirResumenEsperaPDF } from '../acta';
-import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB, VisorFoto } from '../ui';
+import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB, VisorFoto, fmtFH } from '../ui';
 import { useTema } from '../theme';
 import { TrabajoCard } from './Home';
 import { HistorialVehiculo } from '../historial';
@@ -365,7 +365,7 @@ export default function AdminHomeScreen({ navigation, route }) {
       if (v.id !== id) return v;
       const nv = { ...v, status: code };
       if (code === 'rep' && (!nv.progress || nv.progress === 0)) nv.progress = 10;
-      nv.advances = [...(v.advances || []), { t: (STATUS[code] || {}).l || code, m: 'Actualizado por ' + (me.nombre || 'Administrador'), type: code, ago: 'ahora' }];
+      nv.advances = [...(v.advances || []), { id: 'av' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), t: (STATUS[code] || {}).l || code, m: 'Actualizado por ' + (me.nombre || 'Administrador'), type: code, ago: 'ahora' }];
       return nv;
     });
     guardar({ ...data, vehicles: vs });
@@ -599,7 +599,7 @@ export default function AdminHomeScreen({ navigation, route }) {
                         <View key={item.id} style={{ marginBottom: 6 }}>
                           {item.numOrden ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#0891b2', marginBottom: 2 }}>OS{String(item.numOrden).padStart(4, '0')} · 👤 {item.owner || 'Cliente'} · 🔧 {item.mech || 'sin técnico'}</Text> : null}
                           <TrabajoCard v={item} i={0} tallerId={taller.id} cliente={(data.clients || []).find((c) => c.n === item.owner)} abierto={trabajoId === item.id} onToggle={() => setTrabajoId(trabajoId === item.id ? null : item.id)} data={data} guardar={guardar} me={me} cur={cur} onTerminado={() => {}}
-                            acciones={{ onEspera: () => cambiarEstadoOrden(item.id, 'wait'), onTecnico: () => abrirCambiarTecnico(item), onCobrar: () => setModal({ tipo: 'pago', item }) }} />
+                            onTerminado={() => { setOrdenFiltro('term'); setTrabajoId(null); }} acciones={{ onEspera: () => cambiarEstadoOrden(item.id, 'wait'), onTecnico: () => abrirCambiarTecnico(item), onCobrar: () => setModal({ tipo: 'pago', item }) }} />
                         </View>
                       );
                     }
@@ -2561,7 +2561,7 @@ function AvancesModal({ item, close, taller, data, guardar }) {
         advances.push(una);
         return { ...v, advances };
       });
-      const notifs = [...(data.notifs || []), { owner: item.owner, veh: item.model, text: '📷 Nueva foto de tu ' + item.model + (txts[fi] ? ': ' + txts[fi] : ''), time: 'ahora', read: false }];
+      const notifs = [...(data.notifs || []), { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), owner: item.owner, veh: item.model, text: '📷 Nueva foto de tu ' + item.model + (txts[fi] ? ': ' + txts[fi] : ''), time: 'ahora', read: false }];
       await guardar({ ...data, vehicles, notifs });
       Alert.alert('✅ Notificado', 'El cliente ya puede ver esa foto.');
     } catch (e) { Alert.alert('No se pudo notificar', (e && e.message) || 'Intenta de nuevo.'); } finally { setNotificando(false); }
@@ -2572,11 +2572,11 @@ function AvancesModal({ item, close, taller, data, guardar }) {
     try {
       const vehicles = (data.vehicles || []).map((v) => {
         if (v.id !== item.id) return v;
-        const advances = (v.advances || []).map((a, i) => (i === idx ? { ...a, pendienteRevision: false, notificadoCliente: true } : a));
+        const advances = (v.advances || []).map((a, i) => (i === idx ? { ...a, pendienteRevision: false, notificadoCliente: true, editadoAt: Date.now() } : a));
         return { ...v, advances };
       });
       const esAt = avsOriginal[idx].type === 'atencion';
-      const notifs = [...(data.notifs || []), { owner: item.owner, veh: item.model, text: esAt ? '⚠️ Se requiere tu atención: ' + (avsOriginal[idx].m || '') : '🔧 ' + avsOriginal[idx].t + (avsOriginal[idx].m ? ' — ' + avsOriginal[idx].m : ''), time: 'ahora', read: false, atencion: esAt }];
+      const notifs = [...(data.notifs || []), { id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), owner: item.owner, veh: item.model, text: esAt ? '⚠️ Se requiere tu atención: ' + (avsOriginal[idx].m || '') : '🔧 ' + avsOriginal[idx].t + (avsOriginal[idx].m ? ' — ' + avsOriginal[idx].m : ''), time: 'ahora', read: false, atencion: esAt }];
       await guardar({ ...data, vehicles, notifs });
       setNotificadosLocal((prev) => ({ ...prev, [idx]: true }));
       Alert.alert('✅ Notificado', 'El cliente ya puede ver este avance' + (Array.isArray(avsOriginal[idx].fotos) && avsOriginal[idx].fotos.length > 1 ? ' con sus ' + avsOriginal[idx].fotos.length + ' fotos.' : '.'));
@@ -2599,8 +2599,17 @@ function AvancesModal({ item, close, taller, data, guardar }) {
               <View key={i} style={s.avItem}>
                 <View style={s.avIco}><Text style={{ fontSize: 14 }}>{ico[a.type] || '🔧'}</Text></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.avTit}>{a.t}</Text>
-                  <Text style={s.avSub}>{a.m}{a.ago ? ' · ' + a.ago : ''}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.avTit}>{a.t}</Text>
+                      <Text style={s.avSub}>{a.m}{a.at ? ' · 🕒 ' + fmtFH(a.at) : (a.ago ? ' · ' + a.ago : '')}</Text>
+                    </View>
+                    {(a.pendienteRevision || (a.notificadoCliente !== true && a.type !== 'recep')) && !notificadosLocal[a._idx] ? (
+                      <TouchableOpacity style={{ backgroundColor: '#fdf3e0', borderWidth: 1, borderColor: '#F5B700', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 9 }} disabled={notificando} onPress={() => notificar(a._idx)} activeOpacity={0.8}>
+                        <Text style={{ color: '#b45309', fontWeight: '800', fontSize: 11.5 }}>{notificando ? 'Enviando…' : (a.type === 'atencion' ? '⚠️ Solicitar autorización' : (Array.isArray(a.fotos) && a.fotos.length > 1) ? '🔔 Notificar TODAS (' + a.fotos.length + ')' : '🔔 Notificar')}</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                   {((Array.isArray(a.fotos) && a.fotos.length) ? a.fotos : (a.foto ? [a.foto] : [])).map((u, fi, arr) => (
                     <View key={fi} style={{ marginBottom: 6 }}>
                       <TouchableOpacity onPress={() => setFoto(u)}>
@@ -2633,11 +2642,7 @@ function AvancesModal({ item, close, taller, data, guardar }) {
                       {a.autorizado ? '✓ Autorizado por el cliente' : '✕ Denegado por el cliente'}
                     </Text>
                   ) : null}
-                  {(a.pendienteRevision || (a.notificadoCliente !== true && a.type !== 'recep')) && !notificadosLocal[a._idx] ? (
-                    <TouchableOpacity style={[s.act, { backgroundColor: '#fdf3e0', marginTop: 6, alignSelf: 'flex-start' }, notificando && { opacity: 0.6 }]} disabled={notificando} onPress={() => notificar(a._idx)}>
-                      <Text style={[s.actT, { color: '#b45309' }]}>{notificando ? 'Enviando…' : (a.type === 'atencion' ? '⚠️ Solicitar autorización al cliente' : (((Array.isArray(a.fotos) && a.fotos.length > 1)) ? '🔔 Notificar TODAS las fotos (' + a.fotos.length + ')' : '🔔 Notificar al cliente'))}</Text>
-                    </TouchableOpacity>
-                  ) : (a.notificadoCliente === true || notificadosLocal[a._idx]) ? (
+                  {(a.notificadoCliente === true || notificadosLocal[a._idx]) ? (
                     <View style={{ backgroundColor: '#e8f6ec', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 6 }}>
                       <Text style={{ color: '#0F6E56', fontWeight: '700', fontSize: 11 }}>✅ Visible para el cliente</Text>
                     </View>
@@ -3124,7 +3129,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
   const [matNom, setMatNom] = useState('');
   const [matPrecio, setMatPrecio] = useState('');
   const [matCant, setMatCant] = useState('1');
-  const catalogoMat = (data.materiales || []).filter((m) => m && m.nombre);
+  const catalogoMat = (data.materiales || []).filter((m) => m && m.nombre && !m.eliminado);
   const totalMats = mats.reduce((a, m) => a + (+m.precio || 0) * (+m.cant || 1), 0);
   const agregarMaterial = () => {
     const nombre = matNom.trim();
@@ -3142,6 +3147,17 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
   // Material ya registrado: se copia SOLO el nombre; el precio se escribe de nuevo (puede haber cambiado)
   const [catOpen, setCatOpen] = useState(false);
   const [catQ, setCatQ] = useState('');
+  const [catEdit, setCatEdit] = useState(null); // { id, nombre }
+  const guardarCatEdit = () => {
+    const nom = (catEdit && catEdit.nombre || '').trim();
+    if (!nom) { Alert.alert('Falta el nombre', 'Escribe el nombre del material.'); return; }
+    guardar({ ...data, materiales: (data.materiales || []).map((m) => (m.id === catEdit.id ? { ...m, nombre: nom } : m)) });
+    setCatEdit(null);
+  };
+  const eliminarCat = (m) => Alert.alert('Eliminar material', '¿Quitar "' + m.nombre + '" de la lista de materiales registrados?', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Eliminar', style: 'destructive', onPress: () => guardar({ ...data, materiales: (data.materiales || []).map((x) => (x.id === m.id ? { ...x, eliminado: true } : x)) }) },
+  ]);
   const usarDelCatalogo = (m) => { setMatNom(m.nombre); setMatPrecio(''); setMatCant('1'); setCatOpen(false); setCatQ(''); };
   const editarMat = (i, campo, val) => setMats((prev) => prev.map((m, k) => (k === i ? { ...m, [campo]: campo === 'nombre' ? val : val.replace(/[^0-9.]/g, '') } : m)));
 
@@ -3407,10 +3423,24 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
             <TextInput style={s.input} value={catQ} onChangeText={setCatQ} placeholder="Buscar material…" />
             <ScrollView style={{ marginTop: 8 }} keyboardShouldPersistTaps="handled">
               {catalogoMat.filter((m) => String(m.nombre).toLowerCase().includes(catQ.trim().toLowerCase())).map((m) => (
-                <TouchableOpacity key={m.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: '#eef0f2' }} onPress={() => usarDelCatalogo(m)}>
-                  <Text style={{ fontSize: 14.5, fontWeight: '700', color: '#16191d' }}>{m.nombre}</Text>
-                  <Text style={{ fontSize: 11.5, color: '#6b7480' }}>Toca para seleccionarlo · escribe el precio actual</Text>
-                </TouchableOpacity>
+                <View key={m.id} style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: '#eef0f2' }}>
+                  {catEdit && catEdit.id === m.id ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} value={catEdit.nombre} onChangeText={(t) => setCatEdit({ ...catEdit, nombre: t })} autoFocus />
+                      <TouchableOpacity onPress={guardarCatEdit} style={{ backgroundColor: '#16A34A', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12 }}><Text style={{ color: '#fff', fontWeight: '800' }}>Guardar</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={() => setCatEdit(null)}><Text style={{ color: '#6b7480', fontWeight: '800', fontSize: 18 }}>✕</Text></TouchableOpacity>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TouchableOpacity style={{ flex: 1 }} onPress={() => usarDelCatalogo(m)}>
+                        <Text style={{ fontSize: 14.5, fontWeight: '700', color: '#16191d' }}>{m.nombre}</Text>
+                        <Text style={{ fontSize: 11.5, color: '#6b7480' }}>Toca para seleccionarlo · escribe el precio actual</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => setCatEdit({ id: m.id, nombre: m.nombre })} style={{ backgroundColor: '#EAF1FF', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10 }}><Text style={{ fontSize: 15 }}>✏️</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={() => eliminarCat(m)} style={{ backgroundColor: '#fdecec', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10 }}><Text style={{ fontSize: 15 }}>🗑</Text></TouchableOpacity>
+                    </View>
+                  )}
+                </View>
               ))}
             </ScrollView>
           </View>

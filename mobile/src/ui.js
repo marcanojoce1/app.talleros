@@ -29,19 +29,30 @@ export function VisorFoto({ uri, onClose }) {
   const g = useRef({ d0: 0, sc0: 1, x0: 0, y0: 0, last: 0, moved: false });
   const setT = (n) => { cur.current = n; setTS(n); };
   useEffect(() => { setT({ sc: 1, x: 0, y: 0 }); }, [uri]);
+  const dist = (e) => {
+    const tb = e.touchHistory && e.touchHistory.touchBank;
+    const act = (tb || []).filter((x) => x && x.touchActive);
+    if (act.length < 2) return 0;
+    const dx = act[0].currentPageX - act[1].currentPageX; const dy = act[0].currentPageY - act[1].currentPageY;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
     onPanResponderGrant: () => { const c = cur.current; g.current = { ...g.current, d0: 0, moved: false, sc0: c.sc, x0: c.x, y0: c.y }; },
     onPanResponderMove: (e, st) => {
-      const tt = e.nativeEvent.touches || [];
       if (Math.abs(st.dx) + Math.abs(st.dy) > 6) g.current.moved = true;
-      if (tt.length >= 2) {
-        const dx = tt[0].pageX - tt[1].pageX; const dy = tt[0].pageY - tt[1].pageY; const d = Math.sqrt(dx * dx + dy * dy);
+      if (st.numberActiveTouches >= 2) {
+        g.current.moved = true;
+        const d = dist(e);
+        if (!d) return;
         if (!g.current.d0) { g.current.d0 = d; g.current.sc0 = cur.current.sc; }
         setT({ ...cur.current, sc: Math.max(1, Math.min(6, g.current.sc0 * d / g.current.d0)) });
-      } else if (cur.current.sc > 1) {
-        setT({ ...cur.current, x: g.current.x0 + st.dx, y: g.current.y0 + st.dy });
+      } else {
+        if (g.current.d0) { g.current.d0 = 0; g.current.x0 = cur.current.x - st.dx; g.current.y0 = cur.current.y - st.dy; return; }
+        if (cur.current.sc > 1) setT({ ...cur.current, x: g.current.x0 + st.dx, y: g.current.y0 + st.dy });
       }
     },
     onPanResponderRelease: () => {
@@ -68,6 +79,12 @@ export function VisorFoto({ uri, onClose }) {
     </Modal>
   );
 }
+
+/* Fecha y hora legible de un avance (ej. "3 dic · 5:43 p. m.") */
+export const fmtFH = (ms) => {
+  if (!ms) return '';
+  try { const d = new Date(+ms); return d.toLocaleDateString('es-VE', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+};
 
 /* Acepta opciones como texto ('Toyota') o como objeto ({marca:'Toyota', modelos:[...]}) */
 export const etiqueta = (o) => (typeof o === 'string' ? o : (o && (o.marca || o.nombre || o.n || o.name)) || '');

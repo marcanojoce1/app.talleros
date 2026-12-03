@@ -87,15 +87,26 @@ router.get('/', async (req, res) => {
 // Ahora se fusiona por "id" en cada colección: se agregan/actualizan los elementos que
 // llegan, pero nunca se pierde uno que ya existía en el servidor y que el cliente que
 // guarda no conocía todavía.
+// Los elementos sin id (p. ej. avisos antiguos) reciben un id estable según su contenido; antes se
+// descartaban o se aplastaban en uno solo, y por eso al cliente no le llegaban los avisos.
+function idDe(x) {
+  if (!x) return null;
+  if (x.id != null) return x.id;
+  const t = [x.owner, x.veh, x.text, x.time, x.at].join('|');
+  let h = 0; for (let i = 0; i < t.length; i++) { h = ((h << 5) - h + t.charCodeAt(i)) | 0; }
+  return 'h' + Math.abs(h).toString(36) + t.length;
+}
 function fusionarPorId(actual, entrante, fusionarItem) {
   if (!Array.isArray(entrante)) return Array.isArray(actual) ? actual : [];
-  if (!Array.isArray(actual)) return entrante;
-  const mapa = new Map(actual.map((x) => [x && x.id, x]));
+  const aItems = Array.isArray(actual) ? actual : [];
+  const mapa = new Map();
+  aItems.forEach((x) => { if (x) mapa.set(idDe(x), x.id != null ? x : { ...x, id: idDe(x) }); });
   entrante.forEach((x) => {
-    if (x && x.id != null) {
-      const previo = mapa.get(x.id);
-      mapa.set(x.id, (previo && fusionarItem) ? fusionarItem(previo, x) : x);
-    }
+    if (!x) return;
+    const id = idDe(x);
+    const previo = mapa.get(id);
+    const nuevo = x.id != null ? x : { ...x, id };
+    mapa.set(id, (previo && fusionarItem) ? fusionarItem(previo, nuevo) : (previo && x.id == null ? { ...nuevo, read: previo.read || nuevo.read } : nuevo));
   });
   return Array.from(mapa.values());
 }
@@ -150,6 +161,15 @@ router.put('/', async (req, res) => {
   let actual = {};
   if (filaActual && filaActual.data) { try { actual = JSON.parse(filaActual.data); } catch { actual = {}; } }
 
+  // Fecha y hora de cada avance nuevo (los avances de la web o de versiones viejas no la traen)
+  try {
+    (entrante.vehicles || []).forEach((vn) => {
+      const vv = (actual.vehicles || []).find((x) => x.id === vn.id);
+      const conocidos = new Set(((vv && vv.advances) || []).map((a) => a && a.id));
+      (vn.advances || []).forEach((a) => { if (a && !a.at && !(a.id != null && conocidos.has(a.id))) a.at = Date.now(); });
+    });
+    (entrante.notifs || []).forEach((n) => { if (n && n.id != null && !n.at) n.at = Date.now(); });
+  } catch (e) { /* sin sellar */ }
   const fusionado = { ...actual, ...entrante };
   COLECCIONES_POR_ID.forEach((k) => { fusionado[k] = fusionarPorId(actual[k], entrante[k], FUSIONES_ITEM[k]); });
   // config se fusiona por clave (no se reemplaza completo) — si no, guardar solo el plan
