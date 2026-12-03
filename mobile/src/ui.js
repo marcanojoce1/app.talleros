@@ -1,13 +1,70 @@
-import React, { useState, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, ScrollView, PanResponder, Image, KeyboardAvoidingView } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, ScrollView, PanResponder, Image, KeyboardAvoidingView, Keyboard } from 'react-native';
 import Svg, { Path, G, Rect, Circle, Ellipse, Line } from 'react-native-svg';
 import { BotonTema } from './theme';
 
 /* Modal que sube su contenido cuando aparece el teclado (para que no tape lo que se escribe) */
 export function ModalKB({ children, ...props }) {
+  // Android (pantalla completa/edge-to-edge): el teclado tapaba lo que se escribe -> se sube el contenido con la altura real del teclado
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const a = Keyboard.addListener('keyboardDidShow', (e) => setKb((e && e.endCoordinates && e.endCoordinates.height) || 0));
+    const b = Keyboard.addListener('keyboardDidHide', () => setKb(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   return (
     <Modal {...props}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">{children}</KeyboardAvoidingView>
+      {Platform.OS === 'android'
+        ? <View style={{ flex: 1, paddingBottom: kb }}>{children}</View>
+        : <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">{children}</KeyboardAvoidingView>}
+    </Modal>
+  );
+}
+
+/* Visor de foto a pantalla completa: pellizcar para ampliar/ensanchar, arrastrar, doble toque */
+export function VisorFoto({ uri, onClose }) {
+  const [t, setTS] = useState({ sc: 1, x: 0, y: 0 });
+  const cur = useRef({ sc: 1, x: 0, y: 0 });
+  const g = useRef({ d0: 0, sc0: 1, x0: 0, y0: 0, last: 0, moved: false });
+  const setT = (n) => { cur.current = n; setTS(n); };
+  useEffect(() => { setT({ sc: 1, x: 0, y: 0 }); }, [uri]);
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { const c = cur.current; g.current = { ...g.current, d0: 0, moved: false, sc0: c.sc, x0: c.x, y0: c.y }; },
+    onPanResponderMove: (e, st) => {
+      const tt = e.nativeEvent.touches || [];
+      if (Math.abs(st.dx) + Math.abs(st.dy) > 6) g.current.moved = true;
+      if (tt.length >= 2) {
+        const dx = tt[0].pageX - tt[1].pageX; const dy = tt[0].pageY - tt[1].pageY; const d = Math.sqrt(dx * dx + dy * dy);
+        if (!g.current.d0) { g.current.d0 = d; g.current.sc0 = cur.current.sc; }
+        setT({ ...cur.current, sc: Math.max(1, Math.min(6, g.current.sc0 * d / g.current.d0)) });
+      } else if (cur.current.sc > 1) {
+        setT({ ...cur.current, x: g.current.x0 + st.dx, y: g.current.y0 + st.dy });
+      }
+    },
+    onPanResponderRelease: () => {
+      const now = Date.now();
+      if (!g.current.moved) {
+        if (now - g.current.last < 320) setT(cur.current.sc > 1 ? { sc: 1, x: 0, y: 0 } : { sc: 2.5, x: 0, y: 0 });
+        g.current.last = now;
+      }
+      g.current.d0 = 0;
+      if (cur.current.sc <= 1.02) setT({ sc: 1, x: 0, y: 0 });
+    },
+  })).current;
+  return (
+    <Modal visible={!!uri} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.95)', justifyContent: 'center', alignItems: 'center' }}>
+        <View style={{ width: '100%', height: '82%', overflow: 'hidden' }} {...pan.panHandlers}>
+          {uri ? <Image source={{ uri }} resizeMode="contain" style={{ width: '100%', height: '100%', transform: [{ translateX: t.x }, { translateY: t.y }, { scale: t.sc }] }} /> : null}
+        </View>
+        <Text style={{ color: '#cfd5db', marginTop: 10, fontSize: 12 }}>Pellizca para ampliar · doble toque para acercar</Text>
+        <TouchableOpacity onPress={onClose} style={{ position: 'absolute', top: 44, right: 18, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,.18)', alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>✕</Text>
+        </TouchableOpacity>
+      </View>
     </Modal>
   );
 }

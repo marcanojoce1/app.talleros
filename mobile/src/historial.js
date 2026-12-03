@@ -23,7 +23,7 @@ const fotosAv = (a) => (a && Array.isArray(a.fotos) && a.fotos.length ? a.fotos 
 
 // Pantalla "Historial de vehículo": una sola lista con todas las veces que llegó el carro.
 // Al tocar una visita se abre el detalle completo de ese trabajo.
-export function HistorialVehiculo({ visible, onClose, placa, history, vehicles, tallerId, cur = 'Bs.', renderExtra }) {
+export function HistorialVehiculo({ visible, onClose, placa, history, vehicles, tallerId, cur = 'Bs.', renderExtra, esCliente }) {
   const [sel, setSel] = useState(null);
   const lista = visitasDeVehiculo(placa, history, vehicles);
   const primero = lista[0] || {};
@@ -109,9 +109,19 @@ export function HistorialVehiculo({ visible, onClose, placa, history, vehicles, 
                 </>
               ) : null}
 
+              {esCliente ? (
+                <>
+                  <TouchableOpacity style={[st.btn, { backgroundColor: '#16191d' }]} onPress={() => abrirPDF(sel, 'ver')}><Text style={st.btnT}>🌐 Ver acta con trabajo realizado</Text></TouchableOpacity>
+                  <TouchableOpacity style={[st.btn, { backgroundColor: '#2563EB' }]} onPress={() => abrirPDF(sel, 'trabajo')}><Text style={st.btnT}>📋 Compartir trabajo realizado (PDF)</Text></TouchableOpacity>
+                  <TouchableOpacity style={[st.btn, { backgroundColor: '#16A34A' }]} onPress={() => abrirPDF(sel, 'acta')}><Text style={st.btnT}>📄 Compartir acta de recepción (PDF)</Text></TouchableOpacity>
+                </>
+              ) : (
+                <>
               <TouchableOpacity style={[st.btn, { backgroundColor: '#16191d' }]} onPress={() => abrirPDF(sel, 'ver')}><Text style={st.btnT}>🌐 Avances realizados</Text></TouchableOpacity>
               <TouchableOpacity style={[st.btn, { backgroundColor: '#16A34A' }]} onPress={() => abrirPDF(sel, 'acta')}><Text style={st.btnT}>📄 Compartir acta (PDF)</Text></TouchableOpacity>
               <TouchableOpacity style={[st.btn, { backgroundColor: '#2563EB' }]} onPress={() => abrirPDF(sel, 'trabajo')}><Text style={st.btnT}>📋 Trabajo realizado con fotos (PDF)</Text></TouchableOpacity>
+                </>
+              )}
               {renderExtra ? renderExtra(sel, cerrar) : null}
               <View style={{ height: 12 }} />
             </ScrollView>

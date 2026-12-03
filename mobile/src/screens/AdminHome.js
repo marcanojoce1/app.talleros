@@ -4,7 +4,7 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Ale
 import * as ImagePicker from 'expo-image-picker';
 import { api, getState, getStateCache, putState, clearSession, getApiUrl, registrarNotificacionesPush } from '../api';
 import { compartirActaPDF, abrirEnNavegador, compartirCotizacionPDF, compartirResumenEsperaPDF } from '../acta';
-import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB } from '../ui';
+import { Dropdown, FirmaPad, FirmaVista, CarroSVG, etiqueta, colorMarca, marcaDe, Calendario, BotonAjustes, AjustesModal, firmaADataUri, ModalKB, VisorFoto } from '../ui';
 import { useTema } from '../theme';
 import { TrabajoCard } from './Home';
 import { HistorialVehiculo } from '../historial';
@@ -2544,6 +2544,28 @@ function AvancesModal({ item, close, taller, data, guardar }) {
   const avsOriginal = item.advances || [];
   const avs = avsOriginal.map((a, i) => ({ ...a, _idx: i })).reverse();
   const ico = { nota: '📝', atencion: '⚠️', recep: '🔧', check: '✅', term: '✅' };
+  // Notifica UNA sola foto del avance: se separa en un avance nuevo (visible al cliente) y las demás quedan pendientes
+  const notificarFoto = async (idx, fi) => {
+    if (!data || !guardar) return;
+    setNotificando(true);
+    try {
+      const orig = avsOriginal[idx];
+      const fotos = (Array.isArray(orig.fotos) && orig.fotos.length) ? orig.fotos : (orig.foto ? [orig.foto] : []);
+      const txts = orig.fotosTxt || [];
+      const resto = fotos.filter((_, k) => k !== fi);
+      const restoTxt = txts.filter((_, k) => k !== fi);
+      const una = { ...orig, id: 'av' + Date.now() + Math.random().toString(36).slice(2, 6), foto: fotos[fi], fotos: [fotos[fi]], fotosTxt: txts[fi] ? [txts[fi]] : undefined, pendienteRevision: false, notificadoCliente: true, editadoAt: Date.now() };
+      const vehicles = (data.vehicles || []).map((v) => {
+        if (v.id !== item.id) return v;
+        const advances = (v.advances || []).map((a, i) => (i === idx ? { ...a, foto: resto[0] || null, fotos: resto, fotosTxt: restoTxt.some(Boolean) ? restoTxt : undefined, editadoAt: Date.now() } : a));
+        advances.push(una);
+        return { ...v, advances };
+      });
+      const notifs = [...(data.notifs || []), { owner: item.owner, veh: item.model, text: '📷 Nueva foto de tu ' + item.model + (txts[fi] ? ': ' + txts[fi] : ''), time: 'ahora', read: false }];
+      await guardar({ ...data, vehicles, notifs });
+      Alert.alert('✅ Notificado', 'El cliente ya puede ver esa foto.');
+    } catch (e) { Alert.alert('No se pudo notificar', (e && e.message) || 'Intenta de nuevo.'); } finally { setNotificando(false); }
+  };
   const notificar = async (idx) => {
     if (!data || !guardar) { Alert.alert('Error', 'No se pudo notificar: faltan datos del taller. Cierra y vuelve a abrir esta pantalla.'); return; }
     setNotificando(true);
@@ -2580,10 +2602,18 @@ function AvancesModal({ item, close, taller, data, guardar }) {
                   <Text style={s.avTit}>{a.t}</Text>
                   <Text style={s.avSub}>{a.m}{a.ago ? ' · ' + a.ago : ''}</Text>
                   {((Array.isArray(a.fotos) && a.fotos.length) ? a.fotos : (a.foto ? [a.foto] : [])).map((u, fi, arr) => (
-                    <TouchableOpacity key={fi} onPress={() => setFoto(u)}>
-                      <Image source={{ uri: u }} style={s.avImg} />
-                      <Text style={s.avVer}>👁 Toca para ampliar{arr.length > 1 ? ' (' + (fi + 1) + '/' + arr.length + ')' : ''}</Text>
-                    </TouchableOpacity>
+                    <View key={fi} style={{ marginBottom: 6 }}>
+                      <TouchableOpacity onPress={() => setFoto(u)}>
+                        <Image source={{ uri: u }} style={s.avImg} />
+                        <Text style={s.avVer}>👁 Toca para ampliar (pellizca para ensanchar){arr.length > 1 ? ' · ' + (fi + 1) + '/' + arr.length : ''}</Text>
+                      </TouchableOpacity>
+                      {a.fotosTxt && a.fotosTxt[fi] ? <Text style={{ fontSize: 12.5, color: '#3a4048', marginTop: 2 }}>💬 {a.fotosTxt[fi]}</Text> : null}
+                      {arr.length > 1 && (a.pendienteRevision || (a.notificadoCliente !== true && a.type !== 'recep')) && !notificadosLocal[a._idx] ? (
+                        <TouchableOpacity style={[s.act, { backgroundColor: '#fdf3e0', marginTop: 4, alignSelf: 'flex-start' }, notificando && { opacity: 0.6 }]} disabled={notificando} onPress={() => notificarFoto(a._idx, fi)}>
+                          <Text style={[s.actT, { color: '#b45309' }]}>🔔 Notificar solo esta foto</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
                   ))}
                   {a.video ? (
                     <TouchableOpacity onPress={() => a.video && Linking.openURL(a.video).catch(() => Alert.alert('No se pudo abrir', 'Intenta de nuevo.'))}>
@@ -2605,7 +2635,7 @@ function AvancesModal({ item, close, taller, data, guardar }) {
                   ) : null}
                   {(a.pendienteRevision || (a.notificadoCliente !== true && a.type !== 'recep')) && !notificadosLocal[a._idx] ? (
                     <TouchableOpacity style={[s.act, { backgroundColor: '#fdf3e0', marginTop: 6, alignSelf: 'flex-start' }, notificando && { opacity: 0.6 }]} disabled={notificando} onPress={() => notificar(a._idx)}>
-                      <Text style={[s.actT, { color: '#b45309' }]}>{notificando ? 'Enviando…' : (a.type === 'atencion' ? '⚠️ Solicitar autorización al cliente' : '🔔 Notificar al cliente' + (((Array.isArray(a.fotos) && a.fotos.length > 1)) ? ' (' + a.fotos.length + ' fotos)' : ''))}</Text>
+                      <Text style={[s.actT, { color: '#b45309' }]}>{notificando ? 'Enviando…' : (a.type === 'atencion' ? '⚠️ Solicitar autorización al cliente' : (((Array.isArray(a.fotos) && a.fotos.length > 1)) ? '🔔 Notificar TODAS las fotos (' + a.fotos.length + ')' : '🔔 Notificar al cliente'))}</Text>
                     </TouchableOpacity>
                   ) : (a.notificadoCliente === true || notificadosLocal[a._idx]) ? (
                     <View style={{ backgroundColor: '#e8f6ec', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 6 }}>
@@ -2624,12 +2654,7 @@ function AvancesModal({ item, close, taller, data, guardar }) {
             <Text style={s.avBtnT}>🌐 Abrir informe en el navegador</Text>
           </TouchableOpacity>
       </View></View>
-      <ModalKB visible={!!foto} transparent animationType="fade" onRequestClose={() => setFoto(null)}>
-        <TouchableOpacity style={s.zoomWrap} activeOpacity={1} onPress={() => setFoto(null)}>
-          {foto ? <Image source={{ uri: foto }} style={s.zoomImg} resizeMode="contain" /> : null}
-          <Text style={{ color: '#fff', marginTop: 14 }}>Toca para cerrar</Text>
-        </TouchableOpacity>
-      </ModalKB>
+      <VisorFoto uri={foto} onClose={() => setFoto(null)} />
       {/* El video se abre en el navegador del celular (evita depender de un reproductor dentro de la app) */}
     </ModalKB>
   );
@@ -3114,7 +3139,11 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
     guardar({ ...data, materiales: nuevoCat });
     setMatNom(''); setMatPrecio(''); setMatCant('1');
   };
-  const usarDelCatalogo = (m) => setMats((prev) => [...prev, { nombre: m.nombre, precio: +m.precio || 0, cant: 1 }]);
+  // Material ya registrado: se copia SOLO el nombre; el precio se escribe de nuevo (puede haber cambiado)
+  const [catOpen, setCatOpen] = useState(false);
+  const [catQ, setCatQ] = useState('');
+  const usarDelCatalogo = (m) => { setMatNom(m.nombre); setMatPrecio(''); setMatCant('1'); setCatOpen(false); setCatQ(''); };
+  const editarMat = (i, campo, val) => setMats((prev) => prev.map((m, k) => (k === i ? { ...m, [campo]: campo === 'nombre' ? val : val.replace(/[^0-9.]/g, '') } : m)));
 
   const crearCuenta = async (rol) => {
     // Crea (POST) o actualiza (PUT) las credenciales de acceso en el backend, según si es una
@@ -3329,25 +3358,26 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
               )}
               <View style={s.sep}><Text style={s.sepT}>🔩 Repuestos y materiales usados en la reparación</Text></View>
               <Text style={{ fontSize: 11.5, color: '#6b7480', marginTop: 4 }}>Describe el detalle y el precio. Quedan guardados para usarlos en otros vehículos y aparecen en el acta.</Text>
-              {catalogoMat.length ? (
-                <View style={{ marginTop: 8 }}>
-                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#3a4048', marginBottom: 6 }}>Guardados (toca para agregar):</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                    {catalogoMat.map((m) => (
-                      <TouchableOpacity key={m.id} onPress={() => usarDelCatalogo(m)} style={{ backgroundColor: '#FFF6D6', borderWidth: 1, borderColor: '#F5B700', borderRadius: 16, paddingVertical: 6, paddingHorizontal: 11 }}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#8a6200' }}>{m.nombre}{+m.precio ? ' · ' + cur + ' ' + (+m.precio).toLocaleString('es-VE') : ''}</Text>
-                      </TouchableOpacity>
-                    ))}
+              {mats.map((m, i) => (
+                <View key={i} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef0f2' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TextInput style={[s.input, { flex: 1, paddingVertical: 6 }]} value={m.nombre} onChangeText={(t) => editarMat(i, 'nombre', t)} />
+                    <TouchableOpacity onPress={() => setMats((prev) => prev.filter((_, k) => k !== i))}><Text style={{ color: '#dc2626', fontWeight: '800', fontSize: 18, paddingHorizontal: 6 }}>✕</Text></TouchableOpacity>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, color: '#6b7480' }}>{cur}</Text>
+                    <TextInput style={[s.input, { flex: 1, paddingVertical: 6 }]} value={String(m.precio === 0 ? '' : m.precio)} keyboardType="numeric" placeholder="Precio" onChangeText={(t) => editarMat(i, 'precio', t)} />
+                    <Text style={{ fontSize: 12, color: '#6b7480' }}>Cant.</Text>
+                    <TextInput style={[s.input, { width: 60, paddingVertical: 6 }]} value={String(m.cant || 1)} keyboardType="numeric" onChangeText={(t) => editarMat(i, 'cant', t)} />
+                    <Text style={{ fontWeight: '700', fontSize: 13 }}>= {((+m.precio || 0) * (+m.cant || 1)).toLocaleString('es-VE')}</Text>
                   </View>
                 </View>
-              ) : null}
-              {mats.map((m, i) => (
-                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef0f2' }}>
-                  <Text style={{ flex: 1, fontSize: 13 }}>{m.nombre}{(+m.cant || 1) > 1 ? ' x' + m.cant : ''}</Text>
-                  <Text style={{ fontWeight: '700', fontSize: 13 }}>{cur} {((+m.precio || 0) * (+m.cant || 1)).toLocaleString('es-VE')}</Text>
-                  <TouchableOpacity onPress={() => setMats((prev) => prev.filter((_, k) => k !== i))}><Text style={{ color: '#dc2626', fontWeight: '800', fontSize: 16 }}>✕</Text></TouchableOpacity>
-                </View>
               ))}
+              {catalogoMat.length ? (
+                <TouchableOpacity style={[s.pick, { marginTop: 10, backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} onPress={() => setCatOpen(true)}>
+                  <Text style={[s.pickT, { color: '#8a6200' }]}>📚 Materiales ya registrados ({catalogoMat.length})</Text>
+                </TouchableOpacity>
+              ) : null}
               <Text style={s.label}>Detalle del repuesto o material</Text>
               <TextInput style={s.input} value={matNom} onChangeText={setMatNom} placeholder="Ej. Pastillas de freno delanteras" />
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -3367,6 +3397,25 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
           <TouchableOpacity style={s.btn} onPress={tipo === 'pago' ? confirmarPago : guardarEntidad}><Text style={s.btnT}>{tipo === 'pago' ? 'Registrar pago y finalizar' : 'Guardar'}</Text></TouchableOpacity>
         </View>
       </View>
+      <ModalKB visible={catOpen} transparent animationType="slide" onRequestClose={() => setCatOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, maxHeight: '80%' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ fontSize: 16, fontWeight: '800' }}>📚 Materiales ya registrados</Text>
+              <TouchableOpacity onPress={() => setCatOpen(false)}><Text style={{ fontSize: 22, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+            </View>
+            <TextInput style={s.input} value={catQ} onChangeText={setCatQ} placeholder="Buscar material…" />
+            <ScrollView style={{ marginTop: 8 }} keyboardShouldPersistTaps="handled">
+              {catalogoMat.filter((m) => String(m.nombre).toLowerCase().includes(catQ.trim().toLowerCase())).map((m) => (
+                <TouchableOpacity key={m.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: '#eef0f2' }} onPress={() => usarDelCatalogo(m)}>
+                  <Text style={{ fontSize: 14.5, fontWeight: '700', color: '#16191d' }}>{m.nombre}</Text>
+                  <Text style={{ fontSize: 11.5, color: '#6b7480' }}>Toca para seleccionarlo · escribe el precio actual</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </ModalKB>
     </ModalKB>
   );
 }
