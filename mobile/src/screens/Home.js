@@ -1144,6 +1144,8 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
       const nv = { ...x, ...cambios };
       if (cambios && cambios.progress !== undefined) nv.progressAt = Date.now();
       const lista = Array.isArray(avance) ? avance : (avance ? [avance] : []);
+      // Si el mecánico avanza o registra algo, el trabajo vuelve solo a "En reparación" (se quita "Esperando repuesto" / "En espera")
+      if (!(cambios && cambios.status) && (!x.status || ['wait', 'espera', 'reprog'].includes(x.status)) && ((cambios && cambios.progress !== undefined) || lista.length)) nv.status = 'rep';
       if (lista.length) nv.advances = [...(x.advances || []), ...lista.map((av) => ({ ...av, id: av.id || nuevoId(), notificadoCliente: notif ? visible : false, pendienteRevision: !!(notif && !puedeNotificar) }))];
       return nv;
     });
@@ -1157,7 +1159,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
     if (val === (v.progress || 0)) return;
     const cambios = { progress: val };
     if (val > 0 && (!v.status || v.status === 'espera' || v.status === 'reprog')) cambios.status = 'rep';
-    aplicar(cambios, null, null);
+    aplicar(cambios, { t: '📊 Avance del trabajo: ' + val + '%', m: (me && (me.nombre || me.n)) || v.mech || 'Taller', type: 'estado', ago: 'ahora' }, { text: '🔧 Tu ' + v.model + ' va al ' + val + '% de avance' });
   };
   const culminarTrabajo = () => {
     Alert.alert('Trabajo culminado', '¿Marcar este trabajo como terminado?' + (puedeNotificar ? ' Se avisará al cliente que su vehículo está listo.' : ' El administrador lo revisará y avisará al cliente.'), [
@@ -1316,7 +1318,18 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
       {/* Detalle desplegado DEBAJO */}
       {abierto && (
         <View style={s.jobDetail}>
-          {enGestion ? (
+          {v.status === 'wait' && !acciones ? (
+            <View style={{ backgroundColor: '#FFF6E5', borderWidth: 1.5, borderColor: '#F3C76B', borderRadius: 14, padding: 12, marginBottom: 10 }}>
+              <Text style={{ fontWeight: '800', color: '#8a5a00', fontSize: 13.5 }}>⏳ Esperando repuesto</Text>
+              <TouchableOpacity style={[s.addAv, { marginTop: 8, backgroundColor: '#16A34A' }]} onPress={() => cambiarEstado('rep')}><Text style={[s.addAvT, { color: '#fff' }]}>▶ Continuar trabajo</Text></TouchableOpacity>
+            </View>
+          ) : null}
+          {(!v.status || v.status === 'espera' || v.status === 'reprog') ? (
+            <View style={s.ctrlBox2}>
+              <Text style={s.ctrlH}>Este trabajo aún no se ha iniciado</Text>
+              <TouchableOpacity style={[s.addAv, { marginTop: 10, backgroundColor: '#2563EB' }]} onPress={() => cambiarEstado('rep')}><Text style={[s.addAvT, { color: '#fff' }]}>▶ Iniciar trabajo</Text></TouchableOpacity>
+            </View>
+          ) : enGestion ? (
             <View style={s.ctrlBox2}>
               <Text style={s.ctrlH}>Avance del trabajo: {prog}%</Text>
               <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
@@ -1345,9 +1358,15 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
               )}
               {acciones ? (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                  <TouchableOpacity style={[s.ctrlBtn, s.ctrlBtnLight]} onPress={acciones.onEspera} activeOpacity={0.8}>
-                    <Text style={s.ctrlIc}>🔩</Text><Text style={[s.ctrlT, { color: '#374151' }]}>Esp. repuesto</Text>
-                  </TouchableOpacity>
+                  {v.status === 'wait' ? (
+                    <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#16A34A', borderColor: '#16A34A' }]} onPress={() => cambiarEstado('rep')} activeOpacity={0.8}>
+                      <Text style={s.ctrlIc}>▶️</Text><Text style={[s.ctrlT, { color: '#fff' }]}>Continuar trabajo</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity style={[s.ctrlBtn, s.ctrlBtnLight]} onPress={acciones.onEspera} activeOpacity={0.8}>
+                      <Text style={s.ctrlIc}>🔩</Text><Text style={[s.ctrlT, { color: '#374151' }]}>Esp. repuesto</Text>
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity style={[s.ctrlBtn, s.ctrlBtnLight]} onPress={acciones.onTecnico} activeOpacity={0.8}>
                     <Text style={s.ctrlIc}>🔧</Text><Text style={[s.ctrlT, { color: '#374151' }]}>Asignar técnico</Text>
                   </TouchableOpacity>

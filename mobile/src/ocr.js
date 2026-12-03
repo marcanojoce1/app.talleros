@@ -50,7 +50,7 @@ const COLORES = ['VERDE', 'ROJO', 'AZUL', 'NEGRO', 'BLANCO', 'GRIS', 'PLATA', 'A
 const CLASES = ['AUTOMOVIL', 'CAMIONETA', 'CAMION', 'MOTO', 'MOTOCICLETA', 'PARTICULAR', 'SEDAN', 'HATCHBACK', 'COUPE', 'PICK UP', 'PICKUP', 'RUSTICO', 'MINIBUS', 'AUTOBUS', 'REMOLQUE', 'STATION WAGON', 'WAGON', 'SUV', 'TRANSPORTE', 'CARGA', 'PASAJEROS', 'CERTIFICADO', 'CIRCULACION', 'KGS', 'EJES', 'PTOS', 'PUESTOS', 'SERIAL', 'PLACA', 'INTT', 'REPUBLICA', 'VENEZUELA'];
 const arreglaVin = (t) => String(t).replace(/[IlÍ]/g, '1').replace(/[OQ]/g, '0');
 
-export function parseVehiculo(lineas) {
+export function parseVehiculo(lineas, opts = {}) {
   const out = {};
   const L = lineas.map((x) => String(x || '').trim()).filter(Boolean);
   const LN = L.map((x) => N(x));
@@ -102,12 +102,25 @@ export function parseVehiculo(lineas) {
     if (k && out.marca === 'Mg') out.marca = 'MG';
   }
 
+  // Palabras de nombres de personas (propietario detectado o el elegido en el formulario): NUNCA pueden ser el modelo
+  const palabrasNombre = new Set([out.propietario, ...((opts && opts.excluir) || [])].filter(Boolean).flatMap((t) => N(t).split(' ')).filter((w) => w.length >= 3));
+  const esNombrePersona = (txt, idx) => {
+    const t = N(txt);
+    const ws = t.split(' ').filter((w) => w.length >= 2);
+    if (!ws.length) return false;
+    if (idx != null && ciIdx >= 0 && idx === ciIdx - 1) return true;                       // renglón justo antes de la cédula = propietario
+    const comunes = ws.filter((w) => palabrasNombre.has(w)).length;
+    if (comunes >= 1 && comunes >= Math.ceil(ws.length / 2)) return true;                    // comparte palabras con el propietario
+    if (/^[A-Z.\s]+$/.test(t) && ws.length >= 3 && !/\d/.test(t)) return true;             // 3+ palabras sin números = parece nombre
+    return false;
+  };
   // ---- Modelo: etiqueta MODELO o el renglón que sigue a la marca (ej. "GETZ / GLS 1.6L A/T") ----
-  let modelo = valorDe(L, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()));
+  let modelo = valorDe(L, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()) && !esNombrePersona(v));
   if (!modelo && marcaIdx >= 0) {
     const mismo = L[marcaIdx].replace(new RegExp('(^|.*?)' + (marcaTxt ? marcaTxt.split(' ')[0] : 'XXXX') + '\\s*', 'i'), '').trim();
-    const sig = [mismo, L[marcaIdx + 1], L[marcaIdx + 2]].find((x) => x && x.length >= 2 && !CLASES.some((c) => N(x).includes(c)) && !/^\d+$/.test(x) && !ciRe.test(N(x)));
-    if (sig) modelo = sig;
+    const cands = [[mismo, marcaIdx], [L[marcaIdx + 1], marcaIdx + 1], [L[marcaIdx + 2], marcaIdx + 2]];
+    const sig = cands.find(([x, i]) => x && x.length >= 2 && !CLASES.some((c) => N(x).includes(c)) && !/^\d+$/.test(x) && !ciRe.test(N(x)) && !esNombrePersona(x, i) && !COLORES.some((c) => N(x) === c));
+    if (sig) modelo = sig[0];
   }
   if (modelo) {
     const parte = String(modelo).split('/')[0].trim();
@@ -182,13 +195,13 @@ export async function leerTextoDeImagen(uri, tipo) {
 }
 
 // Botón "Registrar con foto". tipo: 'vehiculo' | 'persona'. onDatos(objeto) recibe lo que se pudo leer.
-export function BotonEscanear({ tipo, onDatos, texto }) {
+export function BotonEscanear({ tipo, onDatos, texto, requiere, excluir }) {
   const [leyendo, setLeyendo] = useState(false);
   const procesar = async (uri) => {
     setLeyendo(true);
     try {
       const lineas = await leerTextoDeImagen(uri, tipo);
-      const datos = tipo === 'vehiculo' ? parseVehiculo(lineas) : parsePersona(lineas);
+      const datos = tipo === 'vehiculo' ? parseVehiculo(lineas, { excluir }) : parsePersona(lineas);
       const n = Object.keys(datos).length;
       if (!n) { Alert.alert('No se pudo leer', 'No encontré datos en la foto. Intenta de nuevo con buena luz, el documento plano y sin reflejos, o escríbelos a mano.'); return; }
       onDatos(datos);
@@ -214,11 +227,14 @@ export function BotonEscanear({ tipo, onDatos, texto }) {
       }
     } catch (e) { Alert.alert('Error', (e && e.message) || 'No se pudo abrir la cámara.'); }
   };
-  const preguntar = () => Alert.alert(
+  const preguntar = () => {
+    if (requiere) { Alert.alert('Falta un dato', requiere); return; }
+    Alert.alert(
     tipo === 'vehiculo' ? 'Registrar con foto del carnet' : 'Registrar con foto del documento',
     tipo === 'vehiculo' ? 'Toma una foto del carnet o certificado del vehículo. Se leerán los datos automáticamente.' : 'Toma una foto de la cédula o DNI. Se leerán nombres, apellidos y número.',
     [{ text: '📷 Abrir cámara', onPress: () => abrir(true) }, { text: '🖼 Elegir de galería', onPress: () => abrir(false) }, { text: 'Cancelar', style: 'cancel' }],
-  );
+    );
+  };
   return (
     <TouchableOpacity style={st.btn} onPress={preguntar} disabled={leyendo} activeOpacity={0.8}>
       {leyendo ? <ActivityIndicator color="#1D4ED8" /> : <Text style={st.ic}>📷</Text>}

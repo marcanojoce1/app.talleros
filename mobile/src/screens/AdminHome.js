@@ -624,37 +624,24 @@ export default function AdminHomeScreen({ navigation, route }) {
                           </View>
                         )}
                         <View style={s.actions}>
-                          <TouchableOpacity style={s.act} onPress={() => cambiarEstadoOrden(item.id, 'rep')}><Text style={s.actT}>{item.status === 'rep' ? 'En reparación' : 'Iniciar trabajo'}</Text></TouchableOpacity>
-                          <TouchableOpacity style={s.act} onPress={() => cambiarEstadoOrden(item.id, 'wait')}><Text style={s.actT}>Esp. repuesto</Text></TouchableOpacity>
                           {item.status === 'term' ? (
-                            <TouchableOpacity style={[s.act, s.actOk]} onPress={() => setModal({ tipo: 'pago', item })}><Text style={[s.actT, { color: '#fff' }]}>Cobrar / Culminar</Text></TouchableOpacity>
-                          ) : (item.status === 'rep' || item.status === 'wait') ? (
-                            <>
-                              <TouchableOpacity style={[s.act, { backgroundColor: '#16A34A', borderColor: '#16A34A' }]} onPress={() => cambiarEstadoOrden(item.id, 'term')}><Text style={[s.actT, { color: '#fff' }]}>Marcar listo</Text></TouchableOpacity>
-                              <TouchableOpacity style={[s.act, s.actOk]} onPress={() => setModal({ tipo: 'pago', item })}><Text style={[s.actT, { color: '#fff' }]}>Cobrar y entregar</Text></TouchableOpacity>
-                            </>
+                            <TouchableOpacity style={[s.act, s.actOk]} onPress={() => setModal({ tipo: 'pago', item })}><Text style={[s.actT, { color: '#fff' }]}>💰 Cobrar y culminar</Text></TouchableOpacity>
                           ) : (
-                            <TouchableOpacity style={[s.act, { backgroundColor: '#16A34A', borderColor: '#16A34A' }]} onPress={() => cambiarEstadoOrden(item.id, 'term')}><Text style={[s.actT, { color: '#fff' }]}>Marcar listo</Text></TouchableOpacity>
+                            <TouchableOpacity style={[s.act, { backgroundColor: '#2563EB', borderColor: '#2563EB' }]} onPress={() => cambiarEstadoOrden(item.id, 'rep')}><Text style={[s.actT, { color: '#fff' }]}>▶ Iniciar trabajo</Text></TouchableOpacity>
                           )}
                         </View>
                         <View style={s.ordBtnsWrap}>
-                          {(item.status === 'rep' || item.status === 'wait') ? (
-                            <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#E6F0FF', borderColor: '#93B8F5', flexBasis: '100%' }]} activeOpacity={0.7} onPress={() => setTrabajoId(item.id)}>
-                              <Text style={s.ordBtnIc}>🛠</Text>
-                              <Text style={[s.ordBtnT, { color: '#1D4ED8' }]}>Gestionar trabajo (avance, fotos, adicional, culminar)</Text>
+                          {item.status === 'term' ? (
+                            <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} activeOpacity={0.7} onPress={() => abrirEnNavegador(taller.id, item, 'trabajo')}>
+                              <Text style={s.ordBtnIc}>📋</Text>
+                              <Text style={[s.ordBtnT, { color: '#8a6200' }]}>Trabajo realizado</Text>
                             </TouchableOpacity>
                           ) : null}
-                          {item.status && item.status !== 'espera' && item.status !== 'reprog' ? (
-                            <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} activeOpacity={0.7} onPress={() => setModal({ tipo: 'avances', item })}>
-                              <Text style={s.ordBtnIc}>📸</Text>
-                              <Text style={[s.ordBtnT, { color: '#8a6200' }]}>Avances{(item.advances || []).filter((a) => a.foto || a.video).length ? ' (' + (item.advances || []).filter((a) => a.foto || a.video).length + ')' : ''}</Text>
-                            </TouchableOpacity>
-                          ) : null}
-                          <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} activeOpacity={0.7} onPress={() => abrirEnNavegador(taller.id, item, item.status && item.status !== 'espera' ? 'trabajo' : 'acta')}>
+                          <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#EEF4FF', borderColor: '#BFD3FB' }]} activeOpacity={0.7} onPress={() => (item.status === 'term' ? Alert.alert('Ver acta', '¿Qué acta quieres ver?', [{ text: 'Acta completa (con trabajo realizado)', onPress: () => abrirEnNavegador(taller.id, item, 'trabajo') }, { text: 'Solo acta de recepción', onPress: () => abrirEnNavegador(taller.id, item, 'acta') }, { text: 'Cancelar', style: 'cancel' }]) : abrirEnNavegador(taller.id, item, 'acta'))}>
                             <Text style={s.ordBtnIc}>👁️</Text>
                             <Text style={[s.ordBtnT, { color: '#1D4ED8' }]}>Ver acta</Text>
                           </TouchableOpacity>
-                          <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#E8F6EC', borderColor: '#B5E0C2' }]} activeOpacity={0.7} onPress={() => compartirActaPDF(taller.id, item, item.status && item.status !== 'espera' ? 'trabajo' : 'acta')}>
+                          <TouchableOpacity style={[s.ordBtn, { backgroundColor: '#E8F6EC', borderColor: '#B5E0C2' }]} activeOpacity={0.7} onPress={() => compartirActaPDF(taller.id, item, item.status === 'term' ? 'trabajo' : 'acta')}>
                             <Text style={s.ordBtnIc}>📤</Text>
                             <Text style={[s.ordBtnT, { color: '#0F6E56' }]}>Compartir PDF</Text>
                           </TouchableOpacity>
@@ -3104,11 +3091,6 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
       }
     } else if (d.modelo) cambios.modelo = d.modelo;
     if (lista !== marOpts) setMarOpts(lista);
-    if (d.propietario) {
-      const p = quitar(d.propietario);
-      const c = (data.clients || []).find((x) => { const n = quitar(x.n); return n && (n.includes(p) || p.includes(n)); });
-      if (c) cambios.owner = c.n; else Alert.alert('Propietario en el carnet', d.propietario + '\n\nNo está registrado como cliente. Regístralo primero o elígelo manualmente.');
-    }
     setF((o) => ({ ...o, ...cambios }));
   };
   const cfgMerge = { ...cfg, especialidades: espOpts, marcas: marOpts };
@@ -3274,7 +3256,7 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
               </View>
             </>)}
             {tipo === 'vehiculo' && (<>
-              <BotonEscanear tipo="vehiculo" onDatos={alLeerVehiculo} />
+              <BotonEscanear tipo="vehiculo" requiere={f.owner ? null : 'Primero selecciona el propietario del vehículo (arriba) y luego escanea el carnet.'} excluir={[f.owner]} onDatos={alLeerVehiculo} />
               <Dropdown label="Propietario" obligatorio value={f.owner} onChange={(v) => set('owner', v)}
                 options={(data.clients || []).map((c) => c.n)} placeholder="Selecciona el propietario"
                 textoVacio="Aún no hay clientes. Regístralos primero." />

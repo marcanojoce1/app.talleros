@@ -2201,7 +2201,8 @@ const O_COLORES = ['VERDE', 'ROJO', 'AZUL', 'NEGRO', 'BLANCO', 'GRIS', 'PLATA', 
 const O_CLASES = ['AUTOMOVIL', 'CAMIONETA', 'CAMION', 'MOTO', 'MOTOCICLETA', 'PARTICULAR', 'SEDAN', 'HATCHBACK', 'COUPE', 'PICK UP', 'PICKUP', 'RUSTICO', 'MINIBUS', 'AUTOBUS', 'REMOLQUE', 'STATION WAGON', 'WAGON', 'SUV', 'TRANSPORTE', 'CARGA', 'PASAJEROS', 'CERTIFICADO', 'CIRCULACION', 'KGS', 'EJES', 'PTOS', 'PUESTOS', 'SERIAL', 'PLACA', 'INTT', 'REPUBLICA', 'VENEZUELA'];
 const O_arreglaVin = (t) => String(t).replace(/[IlÍ]/g, '1').replace(/[OQ]/g, '0');
 
-function O_parseVehiculo(lineas) {
+function O_parseVehiculo(lineas, opts) {
+  opts = opts || {};
   const out = {};
   const L = lineas.map((x) => String(x || '').trim()).filter(Boolean);
   const LN = L.map((x) => O_N(x));
@@ -2254,10 +2255,15 @@ function O_parseVehiculo(lineas) {
   }
 
   // ---- Modelo: etiqueta MODELO o el renglón que sigue a la marca (ej. "GETZ / GLS 1.6L A/T") ----
-  let modelo = O_valorDe(L, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()));
+  const pNom = new Set([out.propietario, ...(opts.excluir || [])].filter(Boolean).flatMap((t) => O_N(t).split(' ')).filter((w) => w.length >= 3));
+  const esNombre = (txt, idx) => { const t = O_N(txt); const ws = t.split(' ').filter((w) => w.length >= 2); if (!ws.length) return false;
+    if (idx != null && ciIdx >= 0 && idx === ciIdx - 1) return true;
+    const c = ws.filter((w) => pNom.has(w)).length; if (c >= 1 && c >= Math.ceil(ws.length / 2)) return true;
+    return /^[A-Z.\s]+$/.test(t) && ws.length >= 3 && !/\d/.test(t); };
+  let modelo = O_valorDe(L, ['MODELO', 'VERSION'], (v) => !/^\d{4}$/.test(v.trim()) && !esNombre(v));
   if (!modelo && marcaIdx >= 0) {
     const mismo = L[marcaIdx].replace(new RegExp('(^|.*?)' + (marcaTxt ? marcaTxt.split(' ')[0] : 'XXXX') + '\\s*', 'i'), '').trim();
-    const sig = [mismo, L[marcaIdx + 1], L[marcaIdx + 2]].find((x) => x && x.length >= 2 && !O_CLASES.some((c) => O_N(x).includes(c)) && !/^\d+$/.test(x) && !ciRe.test(O_N(x)));
+    const sig = [[mismo, marcaIdx], [L[marcaIdx + 1], marcaIdx + 1], [L[marcaIdx + 2], marcaIdx + 2]].map(([x, i]) => (x && x.length >= 2 && !O_CLASES.some((c) => O_N(x).includes(c)) && !/^\d+$/.test(x) && !ciRe.test(O_N(x)) && !esNombre(x, i)) ? x : null).find(Boolean);
     if (sig) modelo = sig;
   }
   if (modelo) {
@@ -2314,11 +2320,12 @@ let _tessProm=null;
 function cargarTesseract(){if(window.Tesseract)return Promise.resolve();if(_tessProm)return _tessProm;
   _tessProm=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>{_tessProm=null;ko(new Error('No se pudo cargar el lector de texto (revisa tu internet).'));};document.head.appendChild(s);});return _tessProm;}
 function escanearDoc(tipo){
+  if(tipo==='vehiculo'){const so=document.getElementById('veO');if(so&&!so.value){toast('Primero selecciona el propietario del vehículo y luego escanea el carnet.');return;}}
   const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.setAttribute('capture','environment');
   inp.onchange=async()=>{const f=inp.files&&inp.files[0];if(!f)return;
     try{toast('Leyendo el documento… (la primera vez puede tardar un poco)');await cargarTesseract();
       const lineas=await leerMejorWeb(f,tipo);
-      const d=tipo==='vehiculo'?O_parseVehiculo(lineas):O_parsePersona(lineas);
+      const d=tipo==='vehiculo'?O_parseVehiculo(lineas,{excluir:[(document.getElementById('veO')||{}).selectedOptions&&document.getElementById('veO').selectedOptions[0]?document.getElementById('veO').selectedOptions[0].text:'']}):O_parsePersona(lineas);
       if(!Object.keys(d).length){toast('No pude leer datos. Prueba con más luz y el documento plano, o escríbelos a mano.');return;}
       if(tipo==='vehiculo')llenarVehiculoOCR(d);else llenarPersonaOCR(d);
       toast('Datos leídos ✓ Revisa que estén correctos antes de guardar');
@@ -2858,7 +2865,8 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
    </div>
    <h3 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted)">Otras acciones</h3>
    <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${ORDER_ACTIONS.filter(a=>a[0]==='wait'||a[0]==='reprog'||a[0]==='dev').map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${lbl}</button>`).join('')}</div>`:`<h3 style="font-size:14px;margin:14px 0 8px">Cambiar estado de la orden</h3>
-   <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${ORDER_ACTIONS.map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${(code==='rep'&&v.status==='rep')?'En reparación':lbl}</button>`).join('')}</div>
+   <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${v.status==='term'?`<button class="wbtn wbtn-d" onclick="orderAction(${id},'term')">💰 Cobrar y culminar</button>
+     <button class="wbtn wbtn-g" onclick="verActaOpciones(${id})">👁 Ver acta</button>`:ORDER_ACTIONS.map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${(code==='rep'&&v.status==='rep')?'En reparación':lbl}</button>`).join('')}</div>
    <div class="noprint" style="font-size:11px;color:var(--muted);margin-top:6px">Al marcar <b>Terminado</b> o <b>Devolución</b>, la orden pasa a Trabajos realizados.</div>`}
    <h3 style="font-size:14px;margin:16px 0 8px">Movimientos</h3>${adv}
    <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
@@ -2869,8 +2877,12 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
 }
 
 /* ===== Gestión del trabajo (web) — igual que la app del mecánico ===== */
+function verActaOpciones(id){const v=veh(id);if(!v)return;
+  const full=confirm('¿Ver el ACTA COMPLETA (con trabajo realizado)?\n\nAceptar = acta completa\nCancelar = solo acta de recepción');
+  window.open(API+'/api/'+(full?'trabajo':'acta')+'/'+CURRENT_TALLER+'/'+id,'_blank');}
 function gtProgreso(id,p){const v=veh(id);v.progress=p;v.progressAt=Date.now();if(v.status==='wait')v.status='rep';
-  v.advances.push({id:Date.now()+Math.random(),t:'Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:false});
+  v.advances.push({id:Date.now()+Math.random(),t:'📊 Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:true});
+  try{(store.notifs=store.notifs||[]).push({owner:v.owner,veh:v.model,text:'🔧 Tu '+v.model+' va al '+p+'% de avance',time:'ahora',read:false});}catch(e){}
   persistNow();renderWeb();toast('Avance guardado: '+p+'%');}
 function gtAvance(id){const v=veh(id);window._gtFotos=[];
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">AÑADIR AVANCE</div><h2>${v.model} · ${v.plate}</h2></div>`;
@@ -3708,5 +3720,5 @@ document.addEventListener('DOMContentLoaded',_iconoTema);
     <div id="cotizarBody"></div>
   </div>
 </div>
-<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v286</div></body>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v288</div></body>
 </html>
