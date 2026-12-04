@@ -936,14 +936,20 @@ function InvitarModal({ rol, taller, onClose }) {
   const [cargando, setCargando] = useState(true);
   const [err, setErr] = useState('');
   const esTec = rol === 'mecanico';
+  const [aprob, setAprob] = useState(true);
+  const cambiarAprob = async () => {
+    const nuevo = !aprob; setAprob(nuevo);
+    try { await api('/api/invitaciones/config', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, aprobarTecnicos: nuevo }) }); }
+    catch (e) { setAprob(!nuevo); Alert.alert('No se pudo guardar', e.message); }
+  };
   const cargar = async (nuevo) => {
     setCargando(true); setErr('');
-    try { setInv(await api('/api/invitaciones', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, rol, nuevo: !!nuevo }) })); }
+    try { const r = await api('/api/invitaciones', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, rol, nuevo: !!nuevo }) }); setInv(r); if (r.aprobarTecnicos === false) setAprob(false); }
     catch (e) { setErr(e.message || 'No se pudo crear el enlace.'); } finally { setCargando(false); }
   };
   useEffect(() => { cargar(false); }, []); // eslint-disable-line
   const mensaje = () => (esTec
-    ? '🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ' + taller.nombre + ' en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token + '\n\nEl taller aprobará tu registro.'
+    ? '🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ' + taller.nombre + ' en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token + '' + (aprob ? '\n\nEl taller aprobará tu registro.' : '')
     : '🚗 ¡Hola! Te invito a registrarte como CLIENTE del taller ' + taller.nombre + ' en la app TallerOS y seguir el avance de tu vehículo.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token);
   const compartir = async () => { try { await Share.share({ message: mensaje() }); } catch (e) { /* cancelado */ } };
   const desactivar = () => Alert.alert('Desactivar enlace', 'El enlace y el QR dejarán de funcionar. ¿Desactivarlo?', [
@@ -960,8 +966,19 @@ function InvitarModal({ rol, taller, onClose }) {
           </View>
           <ScrollView>
             <Text style={{ fontSize: 13, color: '#6b7480', marginTop: 6 }}>
-              {esTec ? 'Este enlace es SOLO para técnicos. Cada técnico se registra solo y tú lo apruebas antes de que pueda entrar.' : 'Este enlace es SOLO para clientes. Cada cliente se registra solo y entra a la app de inmediato.'}
+              {esTec ? 'Este enlace es SOLO para técnicos. Cada técnico se registra solo.' : 'Este enlace es SOLO para clientes. Cada cliente se registra solo y entra a la app de inmediato.'}
             </Text>
+            {esTec ? (
+              <TouchableOpacity onPress={cambiarAprob} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 12, backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12 }}>
+                <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: aprob ? '#F5B700' : '#c7ccd2', backgroundColor: aprob ? '#F5B700' : 'transparent', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
+                  {aprob ? <Text style={{ fontWeight: '900', color: '#16191d', fontSize: 14 }}>✓</Text> : null}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontWeight: '800', color: '#16191d', fontSize: 14 }}>¿Aprobar técnicos cuando se registren?</Text>
+                  <Text style={{ color: '#6b7480', fontSize: 12.5, marginTop: 2, lineHeight: 17 }}>{aprob ? 'Marcado: cada técnico queda pendiente hasta que tú lo apruebes.' : 'Sin marcar: el técnico entra a la app apenas se registra (tú puedes editarlo o desactivarlo después).'}</Text>
+                </View>
+              </TouchableOpacity>
+            ) : null}
             {cargando ? <ActivityIndicator style={{ marginVertical: 40 }} color="#F5B700" size="large" /> : err ? <Text style={{ color: '#dc2626', fontWeight: '700', marginVertical: 20 }}>{err}</Text> : inv ? (
               <View style={{ alignItems: 'center', marginTop: 14 }}>
                 <Image source={{ uri: inv.qr }} style={{ width: 230, height: 230, borderRadius: 12, backgroundColor: '#fff' }} />

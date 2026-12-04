@@ -1,6 +1,6 @@
 import { useTema } from '../theme';
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking, ActivityIndicator } from 'react-native';
 import { ModalKB } from '../ui';
 import { RegistroInvitacion, CodigoInvitacion, leerInvitacionPendiente, limpiarInvitacionPendiente, leerReferrerInstalacion, suscribirInvitacion } from '../registro';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -44,15 +44,33 @@ export default function LoginScreen({ navigation }) {
   const [invToken, setInvToken] = useState(null);
   const [invInfo, setInvInfo] = useState(null);
   const [codigoOpen, setCodigoOpen] = useState(false);
+  const [invBuscando, setInvBuscando] = useState(false);
+  const invCancelado = React.useRef(false);
   const procesarInvitacion = React.useCallback(async (token, silencioso) => {
     if (!token) return;
-    try {
-      const info = await api('/api/invitaciones/' + token + '/info', { _reintento: false });
-      setInvToken(token); setInvInfo(info);
-    } catch (e) {
-      await limpiarInvitacionPendiente();
-      if (!silencioso) Alert.alert('Invitación no válida', e.message || 'El enlace venció o fue desactivado. Pide uno nuevo al taller.');
+    invCancelado.current = false;
+    setInvBuscando(true);
+    // El servidor gratuito puede estar dormido y tardar varios minutos en despertar: se reintenta solo
+    // (hasta ~6 min) mostrando un aviso, en vez de fallar y obligar a cerrar la app.
+    for (let i = 0; i < 12; i++) {
+      if (invCancelado.current) { setInvBuscando(false); return; }
+      try {
+        const info = await api('/api/invitaciones/' + token + '/info', { _reintento: false });
+        if (invCancelado.current) { setInvBuscando(false); return; }
+        setInvBuscando(false); setInvToken(token); setInvInfo(info);
+        return;
+      } catch (e) {
+        const m = e.message || '';
+        const esRed = m.includes('despertar') || m.includes('Sin conexión') || m.includes('Network');
+        if (esRed && i < 11) continue;
+        setInvBuscando(false);
+        if (esRed) { if (!silencioso) Alert.alert('El servidor no responde', 'Revisa tu internet y vuelve a intentarlo. Tu código sigue guardado.'); return; }
+        await limpiarInvitacionPendiente();
+        if (!silencioso) Alert.alert('Invitación no válida', m || 'El enlace venció o fue desactivado. Pide uno nuevo al taller.');
+        return;
+      }
     }
+    setInvBuscando(false);
   }, []);
   React.useEffect(() => {
     let vivo = true;
@@ -293,6 +311,16 @@ export default function LoginScreen({ navigation }) {
           </View>
         </View>
       </ModalKB>
+    <ModalKB visible={invBuscando} transparent animationType="fade" onRequestClose={() => { invCancelado.current = true; setInvBuscando(false); }}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.6)', justifyContent: 'center', padding: 28 }}>
+        <View style={{ backgroundColor: '#fff', borderRadius: 18, padding: 22, alignItems: 'center' }}>
+          <ActivityIndicator size="large" color="#F5B700" />
+          <Text style={{ fontSize: 16, fontWeight: '800', color: '#16191d', marginTop: 14 }}>Conectando con el servidor…</Text>
+          <Text style={{ fontSize: 13, color: '#6b7480', marginTop: 6, textAlign: 'center', lineHeight: 19 }}>Si hace rato nadie lo usa, puede tardar unos minutos en despertar. Espera aquí, el formulario se abrirá solo.</Text>
+          <TouchableOpacity onPress={() => { invCancelado.current = true; setInvBuscando(false); }} style={{ paddingTop: 16 }}><Text style={{ color: '#6b7480', fontWeight: '700' }}>Cancelar</Text></TouchableOpacity>
+        </View>
+      </View>
+    </ModalKB>
     <CodigoInvitacion visible={codigoOpen} onClose={() => setCodigoOpen(false)} onCodigo={(c) => { setCodigoOpen(false); procesarInvitacion(c, false); }} />
     <RegistroInvitacion visible={!!invToken && !!invInfo} token={invToken} info={invInfo} onClose={() => { setInvToken(null); setInvInfo(null); limpiarInvitacionPendiente(); }}
       onListo={(r) => {

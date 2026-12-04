@@ -84,7 +84,7 @@ export function RegistroInvitacion({ visible, token, info, onClose, onListo }) {
           <Text style={st.hS}>{info ? info.taller : ''}</Text>
         </View>
         <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-          {esTecnico ? <Text style={st.aviso}>Cuando termines, el administrador del taller deberá aprobar tu registro antes de que puedas entrar.</Text> : null}
+          {esTecnico && info.aprobacion !== false ? <Text style={st.aviso}>Cuando termines, el administrador del taller deberá aprobar tu registro antes de que puedas entrar.</Text> : null}
           <BotonEscanear tipo="persona" texto="📷 Escanear mi cédula (opcional)" onDatos={(d) => { if (d.nombre) set('nombre', d.nombre); if (d.documento) set('doc', d.documento); if (d.tipoDoc && TIPO_DOC.includes(d.tipoDoc)) set('tipoDoc', d.tipoDoc); }} />
           <Text style={st.l}>Nombre y apellido *</Text>
           <TextInput style={st.i} value={f.nombre} onChangeText={(v) => set('nombre', v)} autoCapitalize="words" />

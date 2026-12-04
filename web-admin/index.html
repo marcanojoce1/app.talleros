@@ -2626,10 +2626,11 @@ async function invitarModal(rol,nuevo){
   try{
     const inv=await apiReq('/api/invitaciones',{method:'POST',body:JSON.stringify({tallerId:CURRENT_TALLER,rol,nuevo:!!nuevo})});
     const nombre=CURRENT_TALLER_NAME||'el taller';
-    const msg=esTec?`🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ${nombre} en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n${inv.url}\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ${inv.token}\n\nEl taller aprobará tu registro.`
+    const msg=esTec?`🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ${nombre} en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n${inv.url}\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ${inv.token}${inv.aprobarTecnicos===false?'':'\n\nEl taller aprobará tu registro.'}`
       :`🚗 ¡Hola! Te invito a registrarte como CLIENTE del taller ${nombre} en la app TallerOS y seguir el avance de tu vehículo.\n\n1️⃣ Abre este enlace e instala la app:\n${inv.url}\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ${inv.token}`;
     window._invMsg=msg;window._invUrl=inv.url;
-    document.getElementById('modalB').innerHTML=`<p style="font-size:13px;color:var(--muted);margin-top:0">${esTec?'Este enlace es SOLO para técnicos. Cada técnico se registra solo y tú lo apruebas antes de que pueda entrar.':'Este enlace es SOLO para clientes. Cada cliente se registra solo y entra a la app de inmediato.'}</p>
+    document.getElementById('modalB').innerHTML=`<p style="font-size:13px;color:var(--muted);margin-top:0">${esTec?'Este enlace es SOLO para técnicos. Cada técnico se registra solo.':'Este enlace es SOLO para clientes. Cada cliente se registra solo y entra a la app de inmediato.'}</p>
+     ${esTec?`<label style="display:flex;gap:10px;align-items:flex-start;background:#f7f8fa;border-radius:12px;padding:12px;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="chkAprobTec" ${inv.aprobarTecnicos===false?'':'checked'} onchange="guardarAprobTec(this.checked)" style="width:18px;height:18px;margin-top:2px"><span><b style="font-size:13.5px">¿Aprobar técnicos cuando se registren?</b><br><span style="font-size:12px;color:var(--muted)">Marcado: cada técnico queda pendiente hasta que tú lo apruebes. Sin marcar: entra apenas se registra (puedes editarlo o desactivarlo después).</span></span></label>`:''}
      <div style="text-align:center"><img src="${inv.qr}" alt="QR" style="width:230px;height:230px;border-radius:12px;border:1px solid var(--line)"><div style="font-size:12px;color:var(--muted);margin-top:4px">Que lo escanee con la cámara del teléfono</div>
      <div style="margin:10px 0"><a href="${inv.url}" target="_blank" style="color:#2563EB;font-weight:700;font-size:13px;word-break:break-all">${inv.url}</a></div>
      <div style="font-size:24px;font-weight:900;letter-spacing:5px;background:#f3f4f6;border-radius:10px;padding:6px 14px;display:inline-block">${inv.token}</div>
@@ -2640,6 +2641,7 @@ async function invitarModal(rol,nuevo){
       <div style="display:flex;gap:8px"><button class="wbtn wbtn-g" style="flex:1;justify-content:center" onclick="invitarModal('${rol}',true)">🔄 Nuevo enlace</button><button class="wbtn wbtn-g" style="flex:1;justify-content:center;color:#dc2626" onclick="invitacionDesactivar('${rol}')">⛔ Desactivar</button></div></div>`;
   }catch(e){document.getElementById('modalB').innerHTML=`<p style="color:#dc2626;font-weight:700">${e.message}</p>`;}
 }
+async function guardarAprobTec(v){try{await apiReq('/api/invitaciones/config',{method:'POST',body:JSON.stringify({tallerId:CURRENT_TALLER,aprobarTecnicos:!!v})});toast(v?'Los técnicos nuevos esperarán tu aprobación':'Los técnicos nuevos entrarán sin aprobación');}catch(e){toast(e.message);const c=document.getElementById('chkAprobTec');if(c)c.checked=!v;}}
 async function invitacionDesactivar(rol){if(!confirm('El enlace y el QR dejarán de funcionar. ¿Desactivarlo?'))return;
   try{await apiReq('/api/invitaciones/desactivar',{method:'POST',body:JSON.stringify({tallerId:CURRENT_TALLER,rol})});closeModal();toast('Enlace desactivado');}catch(e){toast(e.message);}}
 async function resolverTecnico(usuario,aprobar){
@@ -3811,5 +3813,5 @@ document.addEventListener('DOMContentLoaded',_iconoTema);
     <div id="cotizarBody"></div>
   </div>
 </div>
-<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v293</div></body>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v295</div></body>
 </html>

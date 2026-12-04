@@ -23,6 +23,7 @@ function asegurar() {
       await query(`CREATE TABLE IF NOT EXISTS invitaciones (
         token TEXT PRIMARY KEY, taller_id INTEGER NOT NULL, rol TEXT NOT NULL, creado_por INTEGER,
         expira_en TEXT NOT NULL, activo INTEGER NOT NULL DEFAULT 1, usos INTEGER NOT NULL DEFAULT 0, creado_en TEXT)`);
+      await query('CREATE TABLE IF NOT EXISTS invitaciones_config (taller_id INTEGER PRIMARY KEY, aprobar_tecnicos INTEGER NOT NULL DEFAULT 1)');
       try { await query('ALTER TABLE usuarios ADD COLUMN estado_registro TEXT'); } catch (e) { /* ya existe */ }
     })().catch((e) => { listo = null; throw e; });
   }
@@ -52,6 +53,12 @@ async function puedeGestionar(user, tallerId) {
   if (user.rol !== 'administrador') return false;
   const r = await query('SELECT 1 FROM taller_admins WHERE taller_id=$1 AND usuario_id=$2', [tallerId, user.id]);
   return !!r.rows[0];
+}
+// ¿El administrador exige aprobar a los técnicos que se registran? (por defecto sí)
+async function exigeAprobacion(tallerId) {
+  await asegurar();
+  const r = (await query('SELECT aprobar_tecnicos FROM invitaciones_config WHERE taller_id=$1', [tallerId])).rows[0];
+  return r ? Number(r.aprobar_tecnicos) !== 0 : true;
 }
 async function invitacionValida(token) {
   await asegurar();
@@ -105,7 +112,27 @@ router.post('/', auth, async (req, res) => {
   res.json({
     ok: true, token: inv.token, rol, etiqueta: ETIQ[rol], url: urlInvitacion(req, inv.token), play: urlPlay(inv.token),
     qr: baseUrl(req) + '/api/invitaciones/' + inv.token + '/qr.png', expira: inv.expira_en, usos: Number(inv.usos) || 0,
+    aprobarTecnicos: await exigeAprobacion(tallerId),
   });
+});
+
+// Casilla del administrador: "¿Aprobar técnicos cuando se registren?"
+router.get('/config', auth, async (req, res) => {
+  const tallerId = Number(req.query.tallerId);
+  if (!tallerId) return res.status(400).json({ error: 'Falta el taller' });
+  if (!(await puedeGestionar(req.user, tallerId))) return res.status(403).json({ error: 'Sin permiso sobre este taller' });
+  res.json({ ok: true, aprobarTecnicos: await exigeAprobacion(tallerId) });
+});
+router.post('/config', auth, async (req, res) => {
+  await asegurar();
+  const tallerId = Number(req.body.tallerId); const v = req.body.aprobarTecnicos === false ? 0 : 1;
+  if (!tallerId) return res.status(400).json({ error: 'Falta el taller' });
+  if (!(await puedeGestionar(req.user, tallerId))) return res.status(403).json({ error: 'Sin permiso sobre este taller' });
+  const ex = (await query('SELECT 1 FROM invitaciones_config WHERE taller_id=$1', [tallerId])).rows[0];
+  if (ex) await query('UPDATE invitaciones_config SET aprobar_tecnicos=$2 WHERE taller_id=$1', [tallerId, v]);
+  else await query('INSERT INTO invitaciones_config (taller_id, aprobar_tecnicos) VALUES ($1,$2)', [tallerId, v]);
+  registrar({ req, accion: v ? 'Exigir aprobación de técnicos nuevos: SÍ' : 'Exigir aprobación de técnicos nuevos: NO', modulo: 'usuarios', taller_id: tallerId });
+  res.json({ ok: true, aprobarTecnicos: !!v });
 });
 
 router.post('/desactivar', auth, async (req, res) => {
@@ -146,7 +173,7 @@ router.post('/aprobar', auth, async (req, res) => {
 router.get('/:token/info', async (req, res) => {
   const inv = await invitacionValida(req.params.token);
   if (!inv) return res.status(404).json({ error: 'Este enlace de invitación no es válido o ya venció. Pide uno nuevo al taller.' });
-  res.json({ ok: true, taller: inv.tallerNombre, rol: inv.rol, etiqueta: ETIQ[inv.rol] });
+  res.json({ ok: true, taller: inv.tallerNombre, rol: inv.rol, etiqueta: ETIQ[inv.rol], aprobacion: inv.rol === 'mecanico' ? await exigeAprobacion(Number(inv.taller_id)) : false });
 });
 
 router.get('/:token/qr.png', async (req, res) => {
@@ -189,7 +216,7 @@ router.post('/:token/registro', async (req, res) => {
   const previo = lista.find((x) => norm(x.doc) && norm(x.doc) === norm(doc));   // el admin ya lo había registrado
   if (previo && previo.usuario) return res.status(409).json({ error: 'Ya estás registrado en este taller. Inicia sesión con tu usuario y contraseña.' });
 
-  const pendiente = inv.rol === 'mecanico';
+  const pendiente = inv.rol === 'mecanico' && (await exigeAprobacion(tallerId));
   const hash = await hashPassword(password);
   await query('INSERT INTO usuarios (nombre,usuario,correo,password,rol,telefono,documento,taller_id,must_change,activo,estado_registro) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9,$10)',
     [previo ? (previo.n || nombre) : nombre, usuario, correo, hash, inv.rol, tel || null, doc, tallerId, pendiente ? 0 : 1, pendiente ? 'pendiente' : null]);
@@ -203,7 +230,7 @@ router.post('/:token/registro', async (req, res) => {
     d.clients = previo ? lista.map((x) => (x === previo ? { ...x, ...campos, n: x.n || nombre } : x))
       : [...lista, { ...campos, id: nid(lista), n: nombre, ini: inits(nombre), gas: 0 }];
   } else {
-    Object.assign(campos, { sp, activo: false, pendiente: true, notificarCliente: false });
+    Object.assign(campos, { sp, activo: !pendiente, pendiente, notificarCliente: false });
     d.mecanicos = previo ? lista.map((x) => (x === previo ? { ...x, ...campos, n: x.n || nombre } : x))
       : [...lista, { ...campos, id: nid(lista), n: nombre, ini: inits(nombre), c: '#2563EB', rat: 5, base: 0 }];
   }
@@ -212,8 +239,9 @@ router.post('/:token/registro', async (req, res) => {
 
   try {
     const admins = (await query('SELECT usuario_id FROM taller_admins WHERE taller_id=$1', [tallerId])).rows.map((r) => r.usuario_id);
-    await enviarPushVarios(admins, pendiente ? '🧰 Técnico por aprobar' : '👤 Nuevo cliente registrado',
-      pendiente ? nombre + ' se registró como técnico y espera tu aprobación.' : nombre + ' se registró como cliente por tu enlace.');
+    const esTec = inv.rol === 'mecanico';
+    await enviarPushVarios(admins, pendiente ? '🧰 Técnico por aprobar' : (esTec ? '🧰 Nuevo técnico registrado' : '👤 Nuevo cliente registrado'),
+      pendiente ? nombre + ' se registró como técnico y espera tu aprobación.' : nombre + ' se registró como ' + (esTec ? 'técnico' : 'cliente') + ' por tu enlace.');
   } catch (e) { /* sin push */ }
   registrar({ req, user: { id: 0, nombre, rol: inv.rol }, accion: 'Registro por invitación (' + ETIQ[inv.rol] + ')', modulo: 'usuarios', detalle: usuario, taller_id: tallerId });
   res.json({ ok: true, pendiente, rol: inv.rol, taller: inv.tallerNombre });
@@ -238,13 +266,16 @@ landing.get('/:token', async (req, res) => {
     return res.status(404).send(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Invitación no válida</title>${estilos}</head><body><div class="c"><div class="l">⚠️</div><h1>Invitación no válida</h1><p>Este enlace ya venció o fue desactivado. Pídele al taller que te envíe uno nuevo.</p></div></body></html>`);
   }
   const quien = inv.rol === 'cliente' ? 'cliente' : 'técnico';
+  const aprobacion = inv.rol === 'mecanico' && (await exigeAprobacion(Number(inv.taller_id)).catch(() => true));
   const intent = `intent://unirse/${inv.token}#Intent;scheme=talleros;package=${PLAY_ID};end`;
+  const intentPrueba = `intent://unirse/${inv.token}#Intent;scheme=talleros-prueba;package=${PLAY_ID}.prueba;end`;
   res.send(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Únete a ${esc(inv.tallerNombre)} en TallerOS</title>${estilos}</head><body><div class="c">
     <div class="l">🔧</div>
     <h1>${esc(inv.tallerNombre)}</h1>
-    <p>Te invitan a registrarte como <b>${quien}</b> en TallerOS${inv.rol === 'mecanico' ? '. El taller deberá aprobar tu registro antes de que puedas entrar.' : '.'}</p>
+    <p>Te invitan a registrarte como <b>${quien}</b> en TallerOS${inv.rol === 'mecanico' && aprobacion ? '. El taller deberá aprobar tu registro antes de que puedas entrar.' : '.'}</p>
     <a class="b p" href="${esc(urlPlay(inv.token))}">⬇️ 1. Instalar TallerOS (Google Play)</a>
     <a class="b s" href="${esc(intent)}">📲 2. Ya la tengo instalada: abrir y registrarme</a>
+    <a class="b s" style="font-size:13px;padding:10px;background:#f7f7f9;color:#5b6573" href="${esc(intentPrueba)}">🧪 Tengo la versión "TallerOS Prueba": abrirla</a>
     <p style="margin-top:18px">Si la app te pide un código de invitación, escribe:</p>
     <div class="k">${esc(inv.token)}</div>
     <small>TallerOS está disponible para Android. Este enlace vence el ${new Date(inv.expira_en).toLocaleDateString('es-VE')}.</small>
