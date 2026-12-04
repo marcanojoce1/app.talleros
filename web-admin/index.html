@@ -632,7 +632,7 @@ let syncT,toastT;
 function pulseSync(m){const c=document.getElementById('syncCloud');c.classList.add('pulse');c.querySelector('.stxt').textContent='Sincronizado';clearTimeout(syncT);syncT=setTimeout(()=>{c.classList.remove('pulse');c.querySelector('.stxt').textContent='En la nube';},1500);if(m)toast(m);}
 let waT;
 function waToast(t){const el=document.getElementById('waToast');document.getElementById('waTxt').textContent=t;el.classList.add('on');clearTimeout(waT);waT=setTimeout(()=>el.classList.remove('on'),3200);}
-function notify(v,text){store.notifs.push({owner:v.owner,veh:v.model,text,time:'ahora',read:false});pulseSync();waToast(text);renderPhone();renderWeb();}
+function notify(v,text){store.notifs.push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text,time:'ahora',read:false});pulseSync();waToast(text);renderPhone();renderWeb();}
 function unread(owner){return store.notifs.filter(n=>n.owner===owner&&!n.read).length;}
 function toast(t){const el=document.getElementById('toast');document.getElementById('toastTxt').textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2600);}
 function curSym(){try{return (store.config&&store.config.currency&&store.config.currency.sym)||'Bs.';}catch(e){return 'Bs.';}}
@@ -1326,12 +1326,11 @@ function avanceDetail(vehId){
     <div class="kv"><span class="k">Trabajo</span><span class="vv">${v.motivo||''}</span></div>
     <h3 style="font-size:13px;margin:14px 0 8px">Avances (en orden)</h3>
     ${(v.advances||[]).map((a,i)=>`<div style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)">
-      <b style="font-size:13px">${i+1}. ${a.t}</b>
-      ${a.m?`<div style="font-size:12px;color:var(--muted);margin-top:2px">${a.m}</div>`:''}
-      ${(a.fotos&&a.fotos.length?a.fotos:(a.foto?[a.foto]:[])).map(f=>`<img src="${f}" style="max-width:48%;border-radius:8px;margin:8px 4px 0 0;max-height:180px;object-fit:cover">`).join('')}
+      <div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b style="font-size:13px">${i+1}. ${a.t}</b>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">${a.m||''}${a.at?' · 🕒 '+fmtFH(a.at):(a.ago?' · '+a.ago:'')}</div></div>${(a.pendienteRevision||(a.notificadoCliente!==true&&!['recep','term','estado'].includes(a.type)))?avBotonesNotif(v,a,i,'avances'):''}</div>
+      ${avFotosHtml(v,a,i,'avances',true)}
       ${a.video?`<video src="${a.video}" controls poster="${a.videoThumb||''}" style="width:100%;border-radius:8px;margin-top:8px;max-height:340px;background:#000"></video><div style="text-align:right;margin-top:4px"><a href="${a.video}" target="_blank" style="font-size:11px;color:#2563EB">🔍 Ver en tamaño completo (pestaña nueva)</a></div>`:''}
-      ${a.pendienteRevision?`<button class="wbtn" style="background:#fdf3e0;color:#b45309;margin-top:6px" onclick="notificarAvanceWeb(${v.id},${i})">${a.type==='atencion'?'⚠️ Solicitar autorización al cliente':'🔔 Notificar al cliente'}</button>`
-        :`<div style="background:#e8f6ec;border-radius:8px;padding:3px 8px;display:inline-block;margin-top:6px"><span style="color:#0F6E56;font-weight:700;font-size:11px">✅ ${a.notificadoCliente===true?'Visible para el cliente':'Registro interno'}</span></div>`}
+      ${(!a.pendienteRevision&&a.notificadoCliente===true)?`<div style="background:#e8f6ec;border-radius:8px;padding:3px 8px;display:inline-block;margin-top:6px"><span style="color:#0F6E56;font-weight:700;font-size:11px">✅ Visible para el cliente</span></div>`:(!a.pendienteRevision&&a.notificadoCliente!==true?`<div style="font-size:11px;color:var(--muted);margin-top:6px">Registro interno</div>`:'')}
     </div>`).join('')||'<div class="dt2">Sin avances registrados.</div>'}
     <div style="display:flex;gap:8px;margin-top:14px">
       <button class="wbtn wbtn-g" style="flex:1;justify-content:center" onclick="window.open(API+'/api/trabajo/'+CURRENT_TALLER+'/'+${v.id},'_blank')">📄 Ver Acta (PDF)</button>
@@ -1339,18 +1338,8 @@ function avanceDetail(vehId){
     </div>`;
   document.getElementById('modal').classList.add('on');
 }
-function notificarAvanceOrden(vehId,idx){
-  const v=store.vehicles.find(x=>x.id===vehId);if(!v)return;const a=(v.advances||[])[idx];if(!a)return;
-  a.pendienteRevision=false;a.notificadoCliente=true;
-  store.notifs.push(a.type==='atencion'?{owner:v.owner,veh:v.model,text:'⚠️ Se requiere tu atención: '+(a.m||''),time:'ahora',read:false,atencion:true}:{owner:v.owner,veh:v.model,text:'🔧 '+a.t+(a.m?' — '+a.m:''),time:'ahora',read:false});
-  persistNow();toast('✅ Notificado — el cliente ya puede verlo');renderOrderModal(vehId);
-}
-function notificarAvanceWeb(vehId,idx){
-  const v=store.vehicles.find(x=>x.id===vehId);if(!v)return;const a=(v.advances||[])[idx];if(!a)return;
-  a.pendienteRevision=false;a.notificadoCliente=true;
-  store.notifs.push(a.type==='atencion'?{owner:v.owner,veh:v.model,text:'⚠️ Se requiere tu atención: '+(a.m||''),time:'ahora',read:false,atencion:true}:{owner:v.owner,veh:v.model,text:'🔧 '+a.t+(a.m?' — '+a.m:''),time:'ahora',read:false});
-  avanceDetail(vehId);renderAvancesWeb();persistData();toast('✅ Notificado — el cliente ya puede verlo');
-}
+function notificarAvanceOrden(vehId,idx){notificarAv(vehId,idx,null,'orden');}
+function notificarAvanceWeb(vehId,idx){notificarAv(vehId,idx,null,'avances');}
 function navTo(w){const a=document.querySelector('.op-item[data-w="'+w+'"]');if(a)a.click();}
 function newCitaWeb(){
   document.getElementById('modalH').innerHTML='<h2>Nueva cita</h2>';
@@ -1361,7 +1350,7 @@ function newCitaWeb(){
    <button class="wbtn wbtn-p" style="margin-top:14px;width:100%;justify-content:center" onclick="createCitaWeb()">Crear cita aprobada</button>`;
   document.getElementById('modal').classList.add('on');
 }
-function createCitaWeb(){const cli=document.getElementById('ncCli').value;const f=document.getElementById('ncFecha').value;if(!f){toast('Elige fecha');return;}const ve=store.vehicles.find(v=>v.owner===cli);const tipo=document.getElementById('ncTipo').value,hora=document.getElementById('ncHora').value;store.citas.push({id:Date.now(),cliente:cli,veh:ve?ve.model:'—',tipo,fecha:f,hora,status:'aprobada'});store.notifs.push({owner:cli,veh:ve?ve.model:'—',text:'📅 Tienes una cita programada para el '+f+' a las '+hora+' ('+tipo+').',time:'ahora',read:false});closeModal();renderWeb();renderPhone();waToast('Cita notificada al cliente en su app');store.emit('Cita creada y cliente notificado ✓');}
+function createCitaWeb(){const cli=document.getElementById('ncCli').value;const f=document.getElementById('ncFecha').value;if(!f){toast('Elige fecha');return;}const ve=store.vehicles.find(v=>v.owner===cli);const tipo=document.getElementById('ncTipo').value,hora=document.getElementById('ncHora').value;store.citas.push({id:Date.now(),cliente:cli,veh:ve?ve.model:'—',tipo,fecha:f,hora,status:'aprobada'});store.notifs.push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:cli,veh:ve?ve.model:'—',text:'📅 Tienes una cita programada para el '+f+' a las '+hora+' ('+tipo+').',time:'ahora',read:false});closeModal();renderWeb();renderPhone();waToast('Cita notificada al cliente en su app');store.emit('Cita creada y cliente notificado ✓');}
 
 /* ===== WEB RENDER ===== */
 const WTITLES={dash:["Dashboard","Todo se actualiza al instante desde la app"],recep:["Recepción digital","Inspección y registro de ingreso del vehículo"],board:["Órdenes de taller","Tablero en vivo por estado"],avances:["Avances","Revisa y notifica al cliente los avances de los técnicos"],hist:["Trabajos realizados","Historial de servicios completados"],citas:["Citas","Solicitudes y agenda del taller"],cotiza:["Cotizaciones","Presupuestos para clientes"],veh:["Vehículos","Estado actual de la flota"],cli:["Clientes","Cartera registrada"],mec:["Técnicos","Equipo técnico y desempeño"],usuarios:["Usuarios y accesos","Cuentas y roles del sistema"],fact:["Facturación","Pagos y facturas del servicio"],talleres:["Talleres","Gestión de talleres y asignación de administradores"],config:["Configuración","Moneda, documentos y seguros — Venezuela"],audit:["Auditoría","Registro de acciones: quién, cuándo, IP y dispositivo"]};
@@ -2587,7 +2576,78 @@ function toggleVeh(id){const v=veh(id);v.activo=v.activo===false;renderWeb();ren
 
 /* ===== ÓRDENES / ACTA / COMPARTIR ===== */
 function dias(iso){if(!iso)return 0;const d=new Date(iso+'T08:00:00');return Math.max(0,Math.floor((Date.now()-d)/86400000));}
-function verFotoGrande(src){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.92);display:grid;place-items:center;cursor:zoom-out;padding:20px';d.innerHTML=`<img src="${src}" style="max-width:96%;max-height:92%;border-radius:10px"/>`;d.onclick=()=>d.remove();document.body.appendChild(d);}
+
+/* ===== v291: fecha/hora, notificar por avance o por foto, zoom con dedos ===== */
+function fmtFH(ms){if(!ms)return '';try{const d=new Date(+ms);return d.toLocaleDateString('es-VE',{day:'numeric',month:'short'})+' · '+d.toLocaleTimeString('es-VE',{hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
+function _fotosAv(a){return (a.fotos&&a.fotos.length)?a.fotos:(a.foto?[a.foto]:[]);}
+function notificarAv(vehId,idx,fi,origen){
+  const v=store.vehicles.find(x=>x.id===vehId);if(!v)return;const a=(v.advances||[])[idx];if(!a)return;
+  const fotos=_fotosAv(a);let texto;
+  if(fi!=null&&fotos.length>1){
+    const txts=a.fotosTxt||[];
+    const resto=fotos.filter((_,k)=>k!==fi),restoTxt=txts.filter((_,k)=>k!==fi);
+    a.foto=resto[0]||null;a.fotos=resto;a.fotosTxt=restoTxt.some(Boolean)?restoTxt:undefined;a.editadoAt=Date.now();
+    const n=Object.assign({},a,{id:Date.now()+Math.random(),at:Date.now(),foto:fotos[fi],fotos:[fotos[fi]],fotosTxt:txts[fi]?[txts[fi]]:undefined,pendienteRevision:false,notificadoCliente:true,editadoAt:Date.now()});
+    v.advances.push(n);
+    texto='📷 Nueva foto de tu '+v.model+(txts[fi]?': '+txts[fi]:'');
+  }else{
+    a.pendienteRevision=false;a.notificadoCliente=true;a.editadoAt=Date.now();
+    texto=a.type==='atencion'?'⚠️ Se requiere tu atención: '+(a.m||''):'🔧 '+a.t+(a.m?' — '+a.m:'')+(fotos.length?' ('+fotos.length+' foto'+(fotos.length>1?'s':'')+')':'');
+  }
+  store.notifs.push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:texto,time:'ahora',read:false,atencion:a.type==='atencion'||undefined});
+  persistNow();toast('✅ Notificado — el cliente ya puede verlo');
+  if(origen==='orden')renderOrderModal(vehId);else{avanceDetail(vehId);renderAvancesWeb();}
+}
+function avBotonesNotif(v,a,idx,origen){
+  const fotos=_fotosAv(a);
+  const pend=a.pendienteRevision||(a.notificadoCliente!==true&&!['recep','term','estado'].includes(a.type));
+  if(!pend)return a.notificadoCliente===true?`<div style="font-size:10.5px;color:#0F6E56;font-weight:700;margin-top:4px">✅ Visible para el cliente</div>`:'';
+  const lbl=a.type==='atencion'?'⚠️ Solicitar autorización':(fotos.length>1?'🔔 Notificar TODAS ('+fotos.length+')':'🔔 Notificar al cliente');
+  return `<button class="wbtn" style="background:#fdf3e0;color:#b45309;padding:4px 10px;font-size:11.5px;white-space:nowrap" onclick="notificarAv(${v.id},${idx},null,'${origen}')">${lbl}</button>`;
+}
+function avFotosHtml(v,a,idx,origen,thumb){
+  const fotos=_fotosAv(a);
+  const pend=a.pendienteRevision||(a.notificadoCliente!==true&&!['recep','term','estado'].includes(a.type));
+  return fotos.map((f,fi)=>`<div style="margin-top:7px;${thumb?'display:inline-block;width:48%;margin-right:4px;vertical-align:top':''}"><img src="${f}" style="max-width:100%;max-height:${thumb?180:220}px;border-radius:9px;display:block;cursor:zoom-in;object-fit:cover" onclick="verFotoGrande(this.src)"/>${a.fotosTxt&&a.fotosTxt[fi]?`<div style="font-size:11.5px;color:#3a4048;margin-top:2px">💬 ${a.fotosTxt[fi]}</div>`:''}${pend&&fotos.length>1?`<button class="wbtn wbtn-g" style="padding:2px 8px;font-size:11px;margin-top:3px;color:#b45309" onclick="notificarAv(${v.id},${idx},${fi},'${origen}')">🔔 Notificar solo esta foto</button>`:''}</div>`).join('');
+}
+function movRowHtml(v,a,idxReal){
+  const ICONAV={nota:'📝',atencion:'⚠️',recep:'🔧',check:'✅',term:'✅'};
+  return `<div style="display:flex;gap:9px;padding:9px 0;border-bottom:1px solid var(--line)"><div style="width:28px;height:28px;border-radius:9px;background:#f2f4f7;display:grid;place-items:center;flex:none;font-size:13px">${ICONAV[a.type]||'🔧'}</div><div style="flex:1;min-width:0">
+   <div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600">${a.t}</div><div style="font-size:11.5px;color:var(--muted)">${a.m||''}${a.at?' · 🕒 '+fmtFH(a.at):(a.ago?' · '+a.ago:'')}</div></div>${(a.pendienteRevision||(a.notificadoCliente!==true&&!['recep','term','estado'].includes(a.type)))?avBotonesNotif(v,a,idxReal,'orden'):''}</div>
+   ${avFotosHtml(v,a,idxReal,'orden',false)}
+   ${a.respondido!==undefined?`<div style="font-size:11.5px;font-weight:700;margin-top:4px;color:${a.autorizado?'#16A34A':'#dc2626'}">${a.autorizado?'✓ Autorizado por el cliente':'✕ Denegado por el cliente'}</div>`:''}
+   ${(!a.pendienteRevision&&a.notificadoCliente===true)?`<div style="font-size:10.5px;color:#0F6E56;font-weight:700;margin-top:4px">✅ Visible para el cliente</div>`:''}</div></div>`;
+}
+function gtCulminar(id){const v=veh(id);if(!v)return;
+  v.status='term';v.progress=100;v.progressAt=Date.now();
+  v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'✅ Trabajo culminado',m:v.mech||'Administración',type:'term',ago:'ahora',notificadoCliente:true});
+  renderWeb();persistNow();openOrder(id,{recienGuardado:true});toast('Trabajo terminado — ya puedes cobrarlo y entregarlo desde aquí');}
+function matCatEditar(id){const m=(store.materiales||[]).find(x=>x.id===id);if(!m)return;const n=prompt('Corregir el nombre del material:',m.nombre);if(n==null)return;const t=n.trim();if(!t){toast('El nombre no puede quedar vacío');return;}m.nombre=t;persistData();matCatAbrir();}
+function matCatEliminar(id){const m=(store.materiales||[]).find(x=>x.id===id);if(!m)return;if(!confirm('¿Quitar "'+m.nombre+'" de los materiales registrados?'))return;m.eliminado=true;persistData();matCatAbrir();}
+function matCatUsar(id){const m=(store.materiales||[]).find(x=>x.id===id);if(!m)return;const inp=document.getElementById('pmN');if(inp)inp.value=m.nombre;const pr=document.getElementById('pmP');if(pr)pr.value='';const b=document.getElementById('matCatBox');if(b)b.style.display='none';if(pr)pr.focus();}
+function matCatAbrir(){const b=document.getElementById('matCatBox');if(!b)return;const q=((document.getElementById('matCatQ')||{}).value||'').toLowerCase();
+  const L=(store.materiales||[]).filter(m=>m&&m.nombre&&!m.eliminado&&String(m.nombre).toLowerCase().includes(q));
+  b.style.display='block';
+  b.innerHTML=`<input id="matCatQ" placeholder="Buscar material…" value="${q.replace(/"/g,'&quot;')}" oninput="matCatAbrir();document.getElementById('matCatQ').focus()" style="width:100%;margin-bottom:6px">`+(L.map(m=>`<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1;cursor:pointer;font-weight:600;font-size:13px" onclick="matCatUsar(${m.id})">${m.nombre}<div style="font-size:11px;color:var(--muted);font-weight:400">Toca para seleccionarlo · escribe el precio actual</div></span><button class="wbtn wbtn-g" style="padding:2px 8px" onclick="matCatEditar(${m.id})">✏️</button><button class="wbtn wbtn-g" style="padding:2px 8px" onclick="matCatEliminar(${m.id})">🗑</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales registrados.</div>');}
+function pgMatEdit(i,campo,val){const m=window._pgMats[i];if(!m)return;if(campo==='nombre')m.nombre=val;else m[campo]=+val||0;if(campo!=='nombre'){const tot=window._pgMats.reduce((n,x)=>n+(+x.precio||0)*(+x.cant||1),0);const el=document.getElementById('pgMatTot');if(el)el.textContent=curSym()+' '+tot.toLocaleString('es-VE');const sub=document.getElementById('pgMatSub'+i);if(sub)sub.textContent=curSym()+' '+((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE');}}
+function _verFotoGrandeOld(src){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.92);display:grid;place-items:center;cursor:zoom-out;padding:20px';d.innerHTML=`<img src="${src}" style="max-width:96%;max-height:92%;border-radius:10px"/>`;d.onclick=()=>d.remove();document.body.appendChild(d);}
+function verFotoGrande(src){
+  const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.94);overflow:hidden;touch-action:none;user-select:none';
+  d.innerHTML=`<img src="${src}" draggable="false" style="position:absolute;left:50%;top:50%;max-width:96%;max-height:90%;transform:translate(-50%,-50%);border-radius:10px;cursor:zoom-in;will-change:transform"/><button style="position:absolute;top:14px;right:16px;width:42px;height:42px;border-radius:21px;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:20px;font-weight:800;cursor:pointer">✕</button><div style="position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#cfd5db;font-size:12px">Pellizca o usa la rueda del mouse para ampliar · doble clic/toque para acercar · arrastra para mover</div>`;
+  const im=d.querySelector('img');let sc=1,x=0,y=0,d0=0,sc0=1,px=0,py=0,mv=false,lastTap=0;
+  const ap=()=>{im.style.transform=`translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(${sc})`;};
+  const clamp=()=>{sc=Math.max(1,Math.min(8,sc));if(sc===1){x=0;y=0;}};
+  const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  d.addEventListener('wheel',e=>{e.preventDefault();sc*=e.deltaY<0?1.15:0.87;clamp();ap();},{passive:false});
+  d.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);sc0=sc;}else if(e.touches.length===1){px=e.touches[0].clientX-x;py=e.touches[0].clientY-y;mv=false;}},{passive:false});
+  d.addEventListener('touchmove',e=>{e.preventDefault();mv=true;if(e.touches.length===2&&d0){sc=sc0*dist(e.touches)/d0;clamp();ap();}else if(e.touches.length===1&&sc>1){x=e.touches[0].clientX-px;y=e.touches[0].clientY-py;ap();}},{passive:false});
+  d.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0;if(!mv&&e.changedTouches.length===1&&e.target===im){const n=Date.now();if(n-lastTap<320){sc=sc>1?1:2.5;clamp();ap();}lastTap=n;}});
+  im.addEventListener('dblclick',e=>{e.stopPropagation();sc=sc>1?1:2.5;clamp();ap();});
+  let drag=false,mx=0,my=0;im.addEventListener('mousedown',e=>{if(sc>1){drag=true;mx=e.clientX-x;my=e.clientY-y;e.preventDefault();}});
+  window.addEventListener('mousemove',e=>{if(drag){x=e.clientX-mx;y=e.clientY-my;ap();}});window.addEventListener('mouseup',()=>{drag=false;});
+  d.querySelector('button').onclick=()=>d.remove();d.addEventListener('click',e=>{if(e.target===d)d.remove();});
+  document.body.appendChild(d);
+}
 // ===== Compartir documentos como PDF real (archivo adjunto, no solo el link) =====
 // Genera el PDF en el navegador (html2canvas + jsPDF) a partir de la misma página que ya
 // usas para "Ver / Imprimir", y lo comparte como archivo cuando el navegador lo permite
@@ -2843,7 +2903,7 @@ function openOrder(id,opts){
 function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'espera',l:'Sin estado'};const d=dias(v.ingreso);
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">${v.numOrden?'OS'+String(v.numOrden).padStart(4,'0'):'ORD-'+String(id).padStart(4,'0')}</div><h2>${v.model}</h2><div style="margin-top:4px"><span class="pill s-${st.c}"><span class="pd"></span>${st.l}</span></div></div>`;
   const ICONAV={nota:'📝',atencion:'⚠️',recep:'🔧',check:'✅',term:'✅'};
-  const adv=v.advances.slice().reverse().map((a,i)=>{const idxReal=v.advances.length-1-i;return `<div style="display:flex;gap:9px;padding:9px 0;border-bottom:1px solid var(--line)"><div style="width:28px;height:28px;border-radius:9px;background:#f2f4f7;display:grid;place-items:center;flex:none;font-size:13px">${ICONAV[a.type]||'🔧'}</div><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600">${a.t}</div><div style="font-size:11.5px;color:var(--muted)">${a.m}${a.ago?' · '+a.ago:''}</div>${a.foto?`<img src="${a.foto}" style="max-width:100%;max-height:220px;border-radius:9px;margin-top:7px;display:block;cursor:zoom-in" onclick="verFotoGrande(this.src)"/>`:''}${a.respondido!==undefined?`<div style="font-size:11.5px;font-weight:700;margin-top:4px;color:${a.autorizado?'#16A34A':'#dc2626'}">${a.autorizado?'✓ Autorizado por el cliente':'✕ Denegado por el cliente'}</div>`:''}${a.pendienteRevision?`<button class="wbtn" style="background:#fdf3e0;color:#b45309;margin-top:6px;padding:4px 10px;font-size:11.5px" onclick="notificarAvanceOrden(${id},${idxReal})">${a.type==='atencion'?'⚠️ Solicitar autorización al cliente':'🔔 Notificar al cliente'}</button>`:(a.notificadoCliente?`<div style="font-size:10.5px;color:#0F6E56;font-weight:700;margin-top:4px">✅ Visible para el cliente</div>`:'')}</div></div>`;}).join('')||'<div style="font-size:12px;color:var(--muted)">Sin movimientos.</div>';
+  const adv=v.advances.slice().reverse().map((a,i)=>movRowHtml(v,a,v.advances.length-1-i)).join('')||'<div style="font-size:12px;color:var(--muted)">Sin movimientos.</div>';
   const nFotos=v.advances.reduce((n,a)=>n+((a.fotos&&a.fotos.length)||(a.foto?1:0)),0);
   document.getElementById('modalB').innerHTML=`
    <div class="kv"><span class="k">Placa</span><span class="vv"><span class="plate">${v.plate}</span></span></div>
@@ -2854,19 +2914,21 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
    <div class="kv"><span class="k">Avance</span><span class="vv">${v.progress}%</span></div>
    <div class="kv"><span class="k">Costo</span><span class="vv" style="color:var(--green)">${curSym()} ${(v.cost||0).toLocaleString('es-VE')}</span></div>
    ${(!v.cerrada&&(v.status==='rep'||v.status==='wait'))?`<h3 style="font-size:14px;margin:14px 0 8px">Gestión del trabajo</h3>
+   ${v.status==='wait'?`<div class="noprint" style="background:#FFF6E5;border:1.5px solid #F3C76B;border-radius:12px;padding:10px 14px;margin-bottom:10px"><b style="color:#8a5a00;font-size:13px">⏳ Esperando repuesto</b><button class="wbtn wbtn-d" style="background:#16a34a;border-color:#16a34a;width:100%;justify-content:center;margin-top:8px" onclick="orderAction(${id},'rep')">▶ Continuar trabajo</button></div>`:''}
    <div class="noprint" style="background:#f7f9fb;border:1px solid var(--line);border-radius:12px;padding:12px 14px">
      <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:6px"><span>Avance del trabajo</span><span id="gtPct">${v.progress||0}%</span></div>
      <input type="range" min="0" max="100" step="5" value="${v.progress||0}" style="width:100%" oninput="document.getElementById('gtPct').textContent=this.value+'%'" onchange="gtProgreso(${id},+this.value)">
      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
        <button class="wbtn wbtn-p" style="justify-content:center" onclick="gtAvance(${id})">📷 Añadir avance (fotos, video o nota)</button>
        <button class="wbtn wbtn-g" style="justify-content:center;color:var(--amber)" onclick="gtAdicional(${id})">⚠ Reportar adicional</button>
-       <button class="wbtn wbtn-d" style="justify-content:center;background:#16a34a;border-color:#16a34a" onclick="orderAction(${id},'term')">✅ Trabajo culminado / terminado</button>
+       <button class="wbtn wbtn-d" style="justify-content:center;background:#16a34a;border-color:#16a34a" onclick="gtCulminar(${id})">✅ Trabajo culminado / terminado</button>
      </div>
    </div>
    <h3 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted)">Otras acciones</h3>
-   <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${ORDER_ACTIONS.filter(a=>a[0]==='wait'||a[0]==='reprog'||a[0]==='dev').map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${lbl}</button>`).join('')}</div>`:`<h3 style="font-size:14px;margin:14px 0 8px">Cambiar estado de la orden</h3>
+   <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${ORDER_ACTIONS.filter(a=>(a[0]==='wait'&&v.status!=='wait')||a[0]==='reprog'||a[0]==='dev').map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${lbl}</button>`).join('')}</div>`:`<h3 style="font-size:14px;margin:14px 0 8px">Cambiar estado de la orden</h3>
    <div class="noprint" style="display:flex;flex-wrap:wrap;gap:7px">${v.status==='term'?`<button class="wbtn wbtn-d" onclick="orderAction(${id},'term')">💰 Cobrar y culminar</button>
-     <button class="wbtn wbtn-g" onclick="verActaOpciones(${id})">👁 Ver acta</button>`:ORDER_ACTIONS.map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${(code==='rep'&&v.status==='rep')?'En reparación':lbl}</button>`).join('')}</div>
+     <button class="wbtn wbtn-g" onclick="verActaOpciones(${id})">👁 Ver acta</button>
+     <button class="wbtn wbtn-g" onclick="compartirComoPDF(API+'/api/trabajo/'+CURRENT_TALLER+'/'+${id},'Trabajo_'+'${(v.plate||'').replace(/[^A-Za-z0-9]/g,'')}.pdf','Trabajo realizado — ${v.plate}','📋 Trabajo realizado de ${v.model} (${v.plate})')">💬 Compartir PDF</button>`:ORDER_ACTIONS.map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${(code==='rep'&&v.status==='rep')?'En reparación':lbl}</button>`).join('')}</div>
    <div class="noprint" style="font-size:11px;color:var(--muted);margin-top:6px">Al marcar <b>Terminado</b> o <b>Devolución</b>, la orden pasa a Trabajos realizados.</div>`}
    <h3 style="font-size:14px;margin:16px 0 8px">Movimientos</h3>${adv}
    <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
@@ -2881,8 +2943,8 @@ function verActaOpciones(id){const v=veh(id);if(!v)return;
   const full=confirm('¿Ver el ACTA COMPLETA (con trabajo realizado)?\n\nAceptar = acta completa\nCancelar = solo acta de recepción');
   window.open(API+'/api/'+(full?'trabajo':'acta')+'/'+CURRENT_TALLER+'/'+id,'_blank');}
 function gtProgreso(id,p){const v=veh(id);v.progress=p;v.progressAt=Date.now();if(v.status==='wait')v.status='rep';
-  v.advances.push({id:Date.now()+Math.random(),t:'📊 Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:true});
-  try{(store.notifs=store.notifs||[]).push({owner:v.owner,veh:v.model,text:'🔧 Tu '+v.model+' va al '+p+'% de avance',time:'ahora',read:false});}catch(e){}
+  v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'📊 Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:true});
+  try{(store.notifs=store.notifs||[]).push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:'🔧 Tu '+v.model+' va al '+p+'% de avance',time:'ahora',read:false});}catch(e){}
   persistNow();renderWeb();toast('Avance guardado: '+p+'%');}
 function gtAvance(id){const v=veh(id);window._gtFotos=[];
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">AÑADIR AVANCE</div><h2>${v.model} · ${v.plate}</h2></div>`;
@@ -2898,10 +2960,10 @@ function gtLeerFotos(){const fs=[...document.getElementById('gtF').files];window
 function gtGuardarAvance(id){const v=veh(id);const t=(document.getElementById('gtT').value||'').trim();const m=(document.getElementById('gtM').value||'').trim();const fotos=(window._gtFotos||[]).slice();
   if(!t&&!m&&!fotos.length){toast('Escribe un título, una nota o agrega fotos');return;}
   const notif=document.getElementById('gtN').checked;
-  const a={id:Date.now()+Math.random(),t:t||(fotos.length?'Fotos del trabajo':'Nota del trabajo'),m:m||(v.mech||'Administración'),type:fotos.length?'foto':'nota',ago:'ahora',notificadoCliente:notif,pendienteRevision:false};
+  const a={id:Date.now()+Math.random(),at:Date.now(),t:t||(fotos.length?'Fotos del trabajo':'Nota del trabajo'),m:m||(v.mech||'Administración'),type:fotos.length?'foto':'nota',ago:'ahora',notificadoCliente:notif,pendienteRevision:false};
   if(fotos.length){a.foto=fotos[0];a.fotos=fotos;}
   v.advances.push(a);
-  if(notif)store.notifs.push({owner:v.owner,veh:v.model,text:'🔧 '+a.t+(a.m?' — '+a.m:''),time:'ahora',read:false});
+  if(notif)store.notifs.push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:'🔧 '+a.t+(a.m?' — '+a.m:''),time:'ahora',read:false});
   closeModal();persistNow();renderWeb();openOrder(id,{recienGuardado:true});toast(notif?'Avance guardado y notificado ✓':'Avance guardado (interno)');}
 function gtAdicional(id){const v=veh(id);
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">TRABAJO ADICIONAL</div><h2>${v.model} · ${v.plate}</h2></div>`;
@@ -2911,8 +2973,8 @@ function gtAdicional(id){const v=veh(id);
   document.getElementById('modal').classList.add('on');}
 function gtEnviarAdicional(id){const v=veh(id);const d=(document.getElementById('gtAd').value||'').trim();const c=+(document.getElementById('gtAdC').value)||0;if(!d){toast('Describe el trabajo adicional');return;}
   const txt=d+(c?' · '+curSym()+' '+c:'');
-  v.advances.push({id:Date.now()+Math.random(),t:'⚠️ Requiere autorización del cliente',m:txt,type:'atencion',ago:'ahora',notificadoCliente:true,pendienteRevision:false});
-  store.notifs.push({owner:v.owner,veh:v.model,text:'⚠️ Se requiere tu atención: '+txt,time:'ahora',read:false,atencion:true});
+  v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'⚠️ Requiere autorización del cliente',m:txt,type:'atencion',ago:'ahora',notificadoCliente:true,pendienteRevision:false});
+  store.notifs.push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:'⚠️ Se requiere tu atención: '+txt,time:'ahora',read:false,atencion:true});
   closeModal();persistNow();renderWeb();openOrder(id,{recienGuardado:true});toast('Enviado al cliente ✓');}
 function orderAction(id,code){const v=veh(id);
   if(v.status===code&&code!=='term'){closeModal();return;}
@@ -2922,7 +2984,7 @@ function orderAction(id,code){const v=veh(id);
   if(code==='rep'&&v.progress===0)v.progress=10;
   if(code==='dev'){pushHistory(v,'Devolución — el cliente retira el vehículo');v.cerrada=true;}
   const map={rep:'En proceso',wait:'En espera de repuesto',reprog:'Reprogramado',dev:'Devolución (el cliente retira)'};
-  v.advances.push({t:'Orden: '+(map[code]||code),m:v.mech||'Administración',type:code==='dev'?'aprob':'estado',ago:'ahora'});
+  v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'Orden: '+(map[code]||code),m:v.mech||'Administración',type:code==='dev'?'aprob':'estado',ago:'ahora'});
   renderWeb();renderPhone();notify(v,`Tu ${v.model} — orden actualizada: ${map[code]||code}.`);persistNow();
   if(code==='dev'){closeModal();toast('Devolución · pasó a Trabajos realizados');}else{openOrder(id,{recienGuardado:true});}
 }
@@ -3013,14 +3075,15 @@ function openPagoModal(id){const v=veh(id);
   window._pgTipo='completo';window._pgVeh=id;window._pgFoto=null;window._pgMats=[];pgRenderBody();document.getElementById('modal').classList.add('on');
 }
 
-function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(+m.precio||0)*(+m.cant||1),0);
+function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]).filter(m=>m&&!m.eliminado);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(+m.precio||0)*(+m.cant||1),0);
   return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#f7f9fb"><div style="font-weight:700;font-size:13px;margin-bottom:8px">🔩 Repuestos y materiales usados en la reparación</div>
-   ${L.map((m,i)=>`<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:4px 0"><span style="flex:1">${m.nombre} ×${m.cant}</span><b>${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</b><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales agregados.</div>'}
+   ${L.map((m,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding:4px 0;flex-wrap:wrap"><input value="${String(m.nombre).replace(/"/g,'&quot;')}" style="flex:2;min-width:120px" oninput="pgMatEdit(${i},'nombre',this.value)"><input type="number" value="${m.precio||''}" placeholder="Precio" style="width:90px" oninput="pgMatEdit(${i},'precio',this.value)"><input type="number" value="${m.cant||1}" min="1" style="width:56px" oninput="pgMatEdit(${i},'cant',this.value)"><b id="pgMatSub${i}">${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</b><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales agregados.</div>'}
+   ${cat.length?`<button class="wbtn" style="margin-top:8px;background:#FFF6D6;color:#8a6200;border:1px solid #F5B700" onclick="matCatAbrir()">📚 Materiales ya registrados (${cat.length})</button><div id="matCatBox" style="display:none;margin-top:8px;max-height:240px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px"></div>`:''}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="pmN" list="pmCat" placeholder="Detalle" style="flex:2;min-width:140px" oninput="pmAuto()"><datalist id="pmCat">${cat.map(c=>`<option value="${String(c.nombre).replace(/"/g,'&quot;')}">`).join('')}</datalist><input id="pmP" type="number" placeholder="Precio" style="width:90px"><input id="pmC" type="number" value="1" min="1" style="width:60px"><button class="wbtn wbtn-p" onclick="pgMatAdd()">＋</button></div>
-   <div style="font-size:12.5px;margin-top:8px">Total materiales: <b>${cur} ${tot.toLocaleString('es-VE')}</b> · Se guardan para usarlos en otros carros.</div></div>`;}
-function pmAuto(){const n=(document.getElementById('pmN').value||'').trim().toLowerCase();const c=(store.materiales||[]).find(x=>String(x.nombre).toLowerCase()===n);if(c)document.getElementById('pmP').value=c.precio;}
+   <div style="font-size:12.5px;margin-top:8px">Total materiales: <b id="pgMatTot">${cur} ${tot.toLocaleString('es-VE')}</b> · Se guardan para usarlos en otros carros.</div></div>`;}
+function pmAuto(){}
 function pgMatAdd(){const n=(document.getElementById('pmN').value||'').trim();const p=+document.getElementById('pmP').value||0;const c=+document.getElementById('pmC').value||1;if(!n){toast('Escribe el detalle');return;}
-  window._pgMats.push({nombre:n,precio:p,cant:c});if(!store.materiales)store.materiales=[];const ex=store.materiales.find(x=>String(x.nombre).toLowerCase()===n.toLowerCase());if(ex)ex.precio=p;else store.materiales.push({id:Date.now(),nombre:n,precio:p});
+  window._pgMats.push({nombre:n,precio:p,cant:c});if(!store.materiales)store.materiales=[];const ex=store.materiales.find(x=>String(x.nombre).toLowerCase()===n.toLowerCase());if(ex){ex.precio=p;ex.eliminado=false;}else store.materiales.push({id:Date.now(),nombre:n,precio:p});
   persistData();pgRenderBody();}
 function pgMatDel(i){window._pgMats.splice(i,1);pgRenderBody();}
 function pgTipo(b,t){document.querySelectorAll('#pgTipo button').forEach(x=>x.classList.remove('on'));b.classList.add('on');window._pgTipo=t;pgRenderBody();}
@@ -3720,5 +3783,5 @@ document.addEventListener('DOMContentLoaded',_iconoTema);
     <div id="cotizarBody"></div>
   </div>
 </div>
-<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v291</div></body>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v292</div></body>
 </html>
