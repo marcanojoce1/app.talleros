@@ -91,9 +91,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace 'com.talleros.app.prueba'
+    namespace 'com.talleros.app'
     defaultConfig {
-        applicationId 'com.talleros.app.prueba'
+        applicationId 'com.talleros.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

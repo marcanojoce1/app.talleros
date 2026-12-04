@@ -65,7 +65,7 @@ app.get('/api/version', (req, res) => {
 // API
 app.get('/api/health', (req, res) => { const v = versionActual(); res.json({ ok: true, servicio: 'TallerOS API', hora: new Date(), appVersion: v.appVersion, appBuild: v.appBuild }); });
 const invit = require('./routes/invitaciones');
-app.use('/unirse', invit.landing);
+app.use('/unirse', invit.landing); app.use('/descargar', invit.descargar);
 app.use('/api/invitaciones', invit.router);
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/talleres', require('./routes/talleres'));

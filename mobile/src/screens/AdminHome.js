@@ -118,6 +118,8 @@ const COLORES = ['Blanco', 'Negro', 'Gris', 'Plata', 'Rojo', 'Azul', 'Verde', 'A
 const MOTIVOS_BASE = ['Ruido extraño', 'Revisión general', 'Falla eléctrica', 'Recalentamiento', 'Mantenimiento preventivo', 'Choque / golpe', 'No enciende', 'Fuga de aceite'];
 const TRABAJOS_BASE = ['Cambio de aceite', 'Frenos', 'Motor', 'Suspensión', 'Sistema eléctrico', 'Aire acondicionado', 'Latonería y pintura', 'Alineación y balanceo', 'Diagnóstico'];
 const ESP_BASE = ESPECIALIDADES.filter((e) => e !== 'Otros');
+// Lista única de especialidades: las base + las que el administrador (o un técnico con "Otros") haya agregado
+const espUnidas = (cfgEsp) => { const v = new Set(); return [...ESP_BASE, ...(cfgEsp || [])].filter((x) => { const k = String(x || '').trim().toLowerCase(); if (!k || v.has(k)) return false; v.add(k); return true; }); };
 const MARCAS_BASE = ['Toyota', 'Chevrolet', 'Ford', 'Hyundai', 'Kia', 'Renault', 'Fiat', 'Jeep', 'Nissan', 'Mitsubishi'];
 const nid = (arr) => Math.max(0, ...(arr || []).map((x) => +x.id || 0)) + 1;
 // Selector de fecha: se carga una sola vez; si no está en el APK, queda null (no rompe)
@@ -313,7 +315,7 @@ export default function AdminHomeScreen({ navigation, route }) {
       try {
         await api('/api/invitaciones/aprobar', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, usuario: item.usuario, aprobar }) });
         await recargar();
-        Alert.alert(aprobar ? '✅ Técnico aprobado' : 'Solicitud rechazada', aprobar ? item.n + ' ya puede entrar a la app.' : 'Se eliminó la solicitud de ' + item.n + '.');
+        Alert.alert(aprobar ? (item.sp !== undefined ? '✅ Técnico aprobado' : '✅ Cliente aprobado') : 'Solicitud rechazada', aprobar ? item.n + ' ya puede entrar a la app.' : 'Se eliminó la solicitud de ' + item.n + '.');
       } catch (e) { Alert.alert('No se pudo', e.message || 'Intenta de nuevo.'); }
     };
     if (aprobar) ejecutar();
@@ -725,9 +727,17 @@ export default function AdminHomeScreen({ navigation, route }) {
       {tab === 'cotiza' && taller && <Cotizaciones data={data} guardar={guardar} cur={cur} loading={loading} recargar={recargarManual} taller={taller} onNav={setTab} />}
 
       {tab === 'cli' && taller && (
-        <Listado titulo="＋ Nuevo cliente" onAdd={() => setModal({ tipo: 'cliente', item: null })} onInvitar={() => setInvModal('cliente')} datos={clients} loading={loading} recargar={recargarManual} vacio="Sin clientes."
+        <Listado titulo="＋ Nuevo cliente" onAdd={() => setModal({ tipo: 'cliente', item: null })} onInvitar={() => setInvModal('cliente')} extra={<AprobAuto rol="cliente" taller={taller} />} datos={[...clients].sort((a, b) => (b.pendiente ? 1 : 0) - (a.pendiente ? 1 : 0))} loading={loading} recargar={recargarManual} vacio="Sin clientes."
           render={(item) => (
-            <TouchableOpacity style={s.card} onPress={() => {
+            <TouchableOpacity style={[s.card, item.pendiente && { borderColor: '#F3C76B', borderWidth: 1.5, backgroundColor: '#FFFBF0' }]} onPress={() => {
+              if (item.pendiente) {
+                setMenuItem({ titulo: item.n, sub: 'Se registró por enlace · espera tu aprobación', opciones: [
+                  { text: '✅ Aprobar cliente', onPress: () => resolverTecnico(item, true) },
+                  { text: '❌ Rechazar solicitud', style: 'destructive', onPress: () => resolverTecnico(item, false) },
+                  { text: 'Ver / editar datos', onPress: () => setModal({ tipo: 'cliente', item }) },
+                ] });
+                return;
+              }
               const opciones = [
                 { text: 'Editar', onPress: () => setModal({ tipo: 'cliente', item }) },
               ];
@@ -736,7 +746,8 @@ export default function AdminHomeScreen({ navigation, route }) {
               if (esSuper) opciones.push({ text: '🗑 Eliminar', style: 'destructive', onPress: () => eliminarItem('cliente', item) });
               setMenuItem({ titulo: item.n, sub: item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones });
             }}>
-              <Text style={s.veh}>{item.n} {item.activo === false ? '· inactivo' : ''}{item.viaInvitacion ? ' · 🔗 por enlace' : ''}</Text>
+              <Text style={s.veh}>{item.n} {item.pendiente ? '· ⏳ pendiente de aprobación' : (item.activo === false ? '· inactivo' : '')}{item.viaInvitacion ? ' · 🔗 por enlace' : ''}</Text>
+              {item.pendiente ? <Text style={{ color: '#b45309', fontWeight: '800', fontSize: 12, marginTop: 2 }}>Toca para aprobar o rechazar</Text> : null}
               <Text style={s.muted}>{item.tipoDoc || 'Cédula'} {item.doc || '—'} · {item.tel || ''}</Text>
               <Text style={s.muted}>{vehicles.filter((v) => v.owner === item.n).length} vehículo(s){item.usuario ? ' · acceso: ' + item.usuario : ' · sin acceso'}</Text>
             </TouchableOpacity>
@@ -754,7 +765,7 @@ export default function AdminHomeScreen({ navigation, route }) {
       )}
 
       {tab === 'mec' && taller && (
-        <Listado titulo="＋ Nuevo técnico" onAdd={() => setModal({ tipo: 'mecanico', item: null })} onInvitar={() => setInvModal('mecanico')}
+        <Listado titulo="＋ Nuevo técnico" onAdd={() => setModal({ tipo: 'mecanico', item: null })} onInvitar={() => setInvModal('mecanico')} extra={<AprobAuto rol="mecanico" taller={taller} />}
           datos={[...mecanicos].sort((a, b) => (b.pendiente ? 1 : 0) - (a.pendiente ? 1 : 0))} loading={loading} recargar={recargarManual} vacio="Sin técnicos."
           render={(item) => (
             <TouchableOpacity style={[s.card, item.pendiente && { borderColor: '#F3C76B', borderWidth: 1.5, backgroundColor: '#FFFBF0' }]} onPress={() => {
@@ -931,25 +942,73 @@ function coincide(x, q) {
 }
 
 /* Compartir enlace / QR de invitación: uno para CLIENTES y otro para TÉCNICOS */
+// Enlace general para descargar la app (no ata a nadie a un taller): QR + compartir
+function DescargaModal({ visible, onClose }) {
+  const base = String(getApiUrl() || '').replace(/\/$/, '');
+  const url = base + '/descargar';
+  const compartir = async () => { try { await Share.share({ message: '📲 Descarga TallerOS, la app para gestionar tu taller mecánico o seguir el avance de tu vehículo:\n' + url }); } catch (e) { /* cancelado */ } };
+  return (
+    <ModalKB visible={!!visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.55)', justifyContent: 'flex-end' }}>
+        <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', alignSelf: 'stretch' }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#16191d' }}>📲 Compartir TallerOS</Text>
+            <TouchableOpacity onPress={onClose}><Text style={{ fontSize: 24, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+          </View>
+          <Text style={{ fontSize: 13, color: '#6b7480', marginTop: 6, alignSelf: 'stretch' }}>Enlace general para descargar la app desde Google Play. Para que alguien se registre en TU taller, usa el enlace de invitación de Clientes o Técnicos.</Text>
+          <Image source={{ uri: url + '/qr.png' }} style={{ width: 210, height: 210, marginTop: 14, borderRadius: 12, backgroundColor: '#fff' }} />
+          <Text selectable style={{ fontSize: 13, color: '#2563EB', fontWeight: '700', marginTop: 8, textAlign: 'center' }}>{url}</Text>
+          <TouchableOpacity style={{ backgroundColor: '#25D366', borderRadius: 14, paddingVertical: 14, alignSelf: 'stretch', alignItems: 'center', marginTop: 14 }} onPress={compartir} activeOpacity={0.85}>
+            <Text style={{ fontWeight: '800', color: '#0b3d20', fontSize: 15.5 }}>📤 Compartir enlace (WhatsApp y más)</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </ModalKB>
+  );
+}
+
+// Casilla del administrador: aceptar automáticamente a quienes se registren por enlace (marcada = entran sin aprobación)
+function AprobAuto({ rol, taller }) {
+  const esTec = rol === 'mecanico';
+  const [auto, setAuto] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    api('/api/invitaciones/config?tallerId=' + taller.id, { _reintento: false }).then((r) => { if (vivo) setAuto(!(esTec ? r.aprobarTecnicos : r.aprobarClientes)); }).catch(() => { if (vivo) setAuto(!esTec); });
+    return () => { vivo = false; };
+  }, [taller.id, esTec]);
+  const cambiar = async () => {
+    const nuevo = !auto; setAuto(nuevo);
+    try { await api('/api/invitaciones/config', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, [esTec ? 'aprobarTecnicos' : 'aprobarClientes']: !nuevo }) }); }
+    catch (e) { setAuto(!nuevo); Alert.alert('No se pudo guardar', e.message); }
+  };
+  if (auto === null) return null;
+  const quien = esTec ? 'técnicos' : 'clientes';
+  return (
+    <TouchableOpacity onPress={cambiar} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12, marginTop: 10 }}>
+      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: auto ? '#F5B700' : '#c7ccd2', backgroundColor: auto ? '#F5B700' : 'transparent', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
+        {auto ? <Text style={{ fontWeight: '900', color: '#16191d', fontSize: 14 }}>✓</Text> : null}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontWeight: '800', color: '#16191d', fontSize: 14 }}>Aceptar {quien} automáticamente al registrarse</Text>
+        <Text style={{ color: '#6b7480', fontSize: 12.5, marginTop: 2, lineHeight: 17 }}>{auto ? 'Marcado: entran a la app apenas se registran por el enlace.' : 'Sin marcar: quedan pendientes y tú los apruebas o rechazas.'}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 function InvitarModal({ rol, taller, onClose }) {
   const [inv, setInv] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [err, setErr] = useState('');
   const esTec = rol === 'mecanico';
-  const [aprob, setAprob] = useState(true);
-  const cambiarAprob = async () => {
-    const nuevo = !aprob; setAprob(nuevo);
-    try { await api('/api/invitaciones/config', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, aprobarTecnicos: nuevo }) }); }
-    catch (e) { setAprob(!nuevo); Alert.alert('No se pudo guardar', e.message); }
-  };
   const cargar = async (nuevo) => {
     setCargando(true); setErr('');
-    try { const r = await api('/api/invitaciones', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, rol, nuevo: !!nuevo }) }); setInv(r); if (r.aprobarTecnicos === false) setAprob(false); }
+    try { const r = await api('/api/invitaciones', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, rol, nuevo: !!nuevo }) }); setInv(r); }
     catch (e) { setErr(e.message || 'No se pudo crear el enlace.'); } finally { setCargando(false); }
   };
   useEffect(() => { cargar(false); }, []); // eslint-disable-line
   const mensaje = () => (esTec
-    ? '🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ' + taller.nombre + ' en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token + '' + (aprob ? '\n\nEl taller aprobará tu registro.' : '')
+    ? '🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ' + taller.nombre + ' en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token + ''
     : '🚗 ¡Hola! Te invito a registrarte como CLIENTE del taller ' + taller.nombre + ' en la app TallerOS y seguir el avance de tu vehículo.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token);
   const compartir = async () => { try { await Share.share({ message: mensaje() }); } catch (e) { /* cancelado */ } };
   const desactivar = () => Alert.alert('Desactivar enlace', 'El enlace y el QR dejarán de funcionar. ¿Desactivarlo?', [
@@ -968,17 +1027,7 @@ function InvitarModal({ rol, taller, onClose }) {
             <Text style={{ fontSize: 13, color: '#6b7480', marginTop: 6 }}>
               {esTec ? 'Este enlace es SOLO para técnicos. Cada técnico se registra solo.' : 'Este enlace es SOLO para clientes. Cada cliente se registra solo y entra a la app de inmediato.'}
             </Text>
-            {esTec ? (
-              <TouchableOpacity onPress={cambiarAprob} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 12, backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12 }}>
-                <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: aprob ? '#F5B700' : '#c7ccd2', backgroundColor: aprob ? '#F5B700' : 'transparent', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
-                  {aprob ? <Text style={{ fontWeight: '900', color: '#16191d', fontSize: 14 }}>✓</Text> : null}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontWeight: '800', color: '#16191d', fontSize: 14 }}>¿Aprobar técnicos cuando se registren?</Text>
-                  <Text style={{ color: '#6b7480', fontSize: 12.5, marginTop: 2, lineHeight: 17 }}>{aprob ? 'Marcado: cada técnico queda pendiente hasta que tú lo apruebes.' : 'Sin marcar: el técnico entra a la app apenas se registra (tú puedes editarlo o desactivarlo después).'}</Text>
-                </View>
-              </TouchableOpacity>
-            ) : null}
+            <AprobAuto rol={rol} taller={taller} />
             {cargando ? <ActivityIndicator style={{ marginVertical: 40 }} color="#F5B700" size="large" /> : err ? <Text style={{ color: '#dc2626', fontWeight: '700', marginVertical: 20 }}>{err}</Text> : inv ? (
               <View style={{ alignItems: 'center', marginTop: 14 }}>
                 <Image source={{ uri: inv.qr }} style={{ width: 230, height: 230, borderRadius: 12, backgroundColor: '#fff' }} />
@@ -1002,7 +1051,7 @@ function InvitarModal({ rol, taller, onClose }) {
   );
 }
 
-function Listado({ titulo, onAdd, onInvitar, datos, loading, recargar, vacio, render }) {
+function Listado({ titulo, onAdd, onInvitar, extra, datos, loading, recargar, vacio, render }) {
   const [q, setQ] = useState('');
   const filtrados = (datos || []).filter((x) => coincide(x, q));
   return (
@@ -1015,6 +1064,7 @@ function Listado({ titulo, onAdd, onInvitar, datos, loading, recargar, vacio, re
             <Text style={{ color: '#1D4ED8', fontWeight: '800', fontSize: 14.5 }}>🔗 Compartir enlace / QR</Text>
           </TouchableOpacity>
         ) : null}
+        {extra || null}
       </View>
       <FlatList data={filtrados} keyExtractor={(x, i) => String(x.id || i)} contentContainerStyle={{ padding: 14 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={recargar} />}
@@ -3050,6 +3100,7 @@ function Usuarios({ esSuper, taller }) {
 
 /* =================== CONFIG =================== */
 function Config({ data, guardar, taller, esSuper }) {
+  const [descargaOpen, setDescargaOpen] = useState(false);
   const [catalogoAbierto, setCatalogoAbierto] = useState(null); // 'moneda'|'docTypes'|'insuranceTypes'|'motivos'|'trabajos'|'marcas'|'especialidades'
   const [editTallerOpen, setEditTallerOpen] = useState(false);
   const TITULOS = { moneda: '💰 Moneda', docTypes: '🪪 Tipos de documento', insuranceTypes: '🛡️ Tipos de seguro', motivos: '📋 Motivos de ingreso', trabajos: '🔧 Trabajos / servicios', marcas: '🚗 Marcas y modelos de vehículos', especialidades: '🧑‍🔧 Especialidad de técnico' };
@@ -3060,6 +3111,10 @@ function Config({ data, guardar, taller, esSuper }) {
         <TouchableOpacity style={s.btn} onPress={() => setEditTallerOpen(true)}><Text style={s.btnT}>✎ Editar Taller</Text></TouchableOpacity>
       ) : null}
       <View style={{ height: 12 }} />
+      <TouchableOpacity style={[s.card, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderColor: '#2563EB', borderWidth: 1.5, backgroundColor: '#EAF1FF' }]} onPress={() => setDescargaOpen(true)}>
+        <Text style={{ fontWeight: '800', fontSize: 14.5, color: '#1D4ED8' }}>📲 Compartir TallerOS (enlace de descarga)</Text><Text style={{ fontSize: 18, color: '#1D4ED8' }}>›</Text>
+      </TouchableOpacity>
+      <DescargaModal visible={descargaOpen} onClose={() => setDescargaOpen(false)} />
       {BOTONES.map(([k, l]) => (
         <TouchableOpacity key={k} style={[s.card, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16 }]} onPress={() => setCatalogoAbierto(k)}>
           <Text style={{ fontWeight: '700', fontSize: 14.5 }}>{l}</Text><Text style={{ fontSize: 18, color: '#9aa3ad' }}>›</Text>
@@ -3148,7 +3203,7 @@ function EditarTallerContenido({ taller, esSuper, onDone }) {
 function CatalogoModalContenido({ tipo, data, guardar, onDone }) {
   const cfg = data.config || {};
   const [moneda, setMoneda] = useState(cfg.currency || { sym: 'Bs.', name: '', code: '' });
-  const [lista, setLista] = useState(cfg[tipo] || (tipo === 'especialidades' ? ESP_BASE : []));
+  const [lista, setLista] = useState(tipo === 'especialidades' ? espUnidas(cfg.especialidades) : (cfg[tipo] || []));
   const [nuevo, setNuevo] = useState('');
   const [marcaNueva, setMarcaNueva] = useState('');
   const [modeloNuevo, setModeloNuevo] = useState('');
@@ -3192,7 +3247,7 @@ function CatalogoModalContenido({ tipo, data, guardar, onDone }) {
 function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
   const { tipo, item } = modal;
   const cfg = data.config || {};
-  const [espOpts, setEspOpts] = useState(cfg.especialidades || ESP_BASE);
+  const [espOpts, setEspOpts] = useState(espUnidas(cfg.especialidades));
   const [marOpts, setMarOpts] = useState(cfg.marcas || MARCAS_BASE);
   const [f, setF] = useState(() => {
     if (tipo === 'cliente') return item ? { ...item, telNum: item.telNum || '', paisCod: item.paisCod || '+58', paisEt: item.paisEt || '🇻🇪 Venezuela +58', password: '', password2: '' } : { n: '', tipoDoc: 'Cédula V', doc: '', tel: '', telNum: '', paisCod: '+58', paisEt: '🇻🇪 Venezuela +58', correo: '', dir: '', usuario: '', password: '', password2: '', activo: true };

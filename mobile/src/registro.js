@@ -84,7 +84,7 @@ export function RegistroInvitacion({ visible, token, info, onClose, onListo }) {
           <Text style={st.hS}>{info ? info.taller : ''}</Text>
         </View>
         <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-          {esTecnico && info.aprobacion !== false ? <Text style={st.aviso}>Cuando termines, el administrador del taller deberá aprobar tu registro antes de que puedas entrar.</Text> : null}
+          {info && info.aprobacion ? <Text style={st.aviso}>Cuando termines, el administrador del taller deberá aprobar tu registro antes de que puedas entrar.</Text> : null}
           <BotonEscanear tipo="persona" texto="📷 Escanear mi cédula (opcional)" onDatos={(d) => { if (d.nombre) set('nombre', d.nombre); if (d.documento) set('doc', d.documento); if (d.tipoDoc && TIPO_DOC.includes(d.tipoDoc)) set('tipoDoc', d.tipoDoc); }} />
           <Text style={st.l}>Nombre y apellido *</Text>
           <TextInput style={st.i} value={f.nombre} onChangeText={(v) => set('nombre', v)} autoCapitalize="words" />
@@ -98,7 +98,7 @@ export function RegistroInvitacion({ visible, token, info, onClose, onListo }) {
           <TextInput style={st.i} value={f.doc} onChangeText={(v) => set('doc', v)} autoCapitalize="characters" />
           {esTecnico ? (
             <View style={{ marginTop: 4 }}>
-              <Dropdown label="Especialidad *" value={f.sp} onChange={(v) => set('sp', v)} options={ESPECIALIDADES} placeholder="Elige tu especialidad" />
+              <Dropdown label="Especialidad *" value={f.sp} onChange={(v) => set('sp', v)} options={(info.especialidades && info.especialidades.length) ? info.especialidades : ESPECIALIDADES} placeholder="Elige tu especialidad" />
               {f.sp === 'Otros' ? (<><Text style={st.l}>¿Cuál es tu especialidad? *</Text><TextInput style={st.i} value={f.spOtro} onChangeText={(v) => set('spOtro', v)} placeholder="Ej: Gas vehicular, motos…" /></>) : null}
             </View>
           ) : null}

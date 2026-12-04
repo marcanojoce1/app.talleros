@@ -95,7 +95,7 @@ router.post('/login', async (req, res) => {
     // ¿Es un técnico que se registró por enlace y aún espera la aprobación del administrador?
     try {
       const pend = (await query("SELECT password FROM usuarios WHERE (LOWER(usuario)=LOWER($1) OR LOWER(correo)=LOWER($1)) AND estado_registro='pendiente'", [usuario])).rows;
-      for (const c of pend) { if (await checkPassword(password, c.password)) return res.status(403).json({ error: 'Tu registro como técnico está pendiente de aprobación. Cuando el administrador lo apruebe podrás entrar.', pendiente: true }); }
+      for (const c of pend) { if (await checkPassword(password, c.password)) return res.status(403).json({ error: 'Tu registro está pendiente de aprobación. Cuando el administrador lo apruebe podrás entrar.', pendiente: true }); }
     } catch (e) { /* columna aún no creada */ }
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
   }
