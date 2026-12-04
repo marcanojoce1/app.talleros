@@ -12,6 +12,7 @@ import { useTema } from './src/theme';
 import LoginScreen from './src/screens/Login';
 import HomeScreen from './src/screens/Home';
 import AdminHomeScreen from './src/screens/AdminHome';
+import { extraerToken, guardarInvitacionPendiente, notificarInvitacion } from './src/registro';
 
 const Stack = createNativeStackNavigator();
 
@@ -121,6 +122,20 @@ export default function App() {
 
   useEffect(() => {
     loadSession().then((s) => { setSession(s); setReady(true); despertarServidor(); });
+  }, []);
+
+  // Enlace de invitación (talleros://unirse/CÓDIGO): lleva al registro de cliente o técnico
+  useEffect(() => {
+    const alAbrir = async (url) => {
+      if (!url || !/unirse\//.test(url)) return;
+      const t = extraerToken(url);
+      if (!t) return;
+      await guardarInvitacionPendiente(t);
+      notificarInvitacion(t);
+    };
+    Linking.getInitialURL().then(alAbrir).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => alAbrir(e && e.url));
+    return () => { try { sub.remove(); } catch (e) { /* nada */ } };
   }, []);
 
   if (actualizando) {

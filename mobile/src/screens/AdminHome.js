@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, ScrollView, TextInput, Image, Modal, Pressable, Linking, BackHandler, ActivityIndicator, AppState } from 'react-native';
+import { Share, View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, ScrollView, TextInput, Image, Modal, Pressable, Linking, BackHandler, ActivityIndicator, AppState } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { api, getState, getStateCache, putState, clearSession, getApiUrl, registrarNotificacionesPush } from '../api';
 import { compartirActaPDF, abrirEnNavegador, compartirCotizacionPDF, compartirResumenEsperaPDF } from '../acta';
@@ -9,6 +9,7 @@ import { useTema } from '../theme';
 import { TrabajoCard } from './Home';
 import { HistorialVehiculo } from '../historial';
 import { BotonEscanear } from '../ocr';
+import { ESPECIALIDADES } from '../registro';
 
 const STATUS = {
   espera: { l: 'En espera', c: '#64748B' }, rep: { l: 'En reparación', c: '#D97706' },
@@ -116,7 +117,7 @@ const TIPOS_VEH = ['Automóvil', 'Camioneta', 'SUV', 'Motocicleta', 'Moto taxi',
 const COLORES = ['Blanco', 'Negro', 'Gris', 'Plata', 'Rojo', 'Azul', 'Verde', 'Amarillo', 'Naranja', 'Marrón', 'Beige', 'Dorado', 'Vino tinto', 'Celeste'];
 const MOTIVOS_BASE = ['Ruido extraño', 'Revisión general', 'Falla eléctrica', 'Recalentamiento', 'Mantenimiento preventivo', 'Choque / golpe', 'No enciende', 'Fuga de aceite'];
 const TRABAJOS_BASE = ['Cambio de aceite', 'Frenos', 'Motor', 'Suspensión', 'Sistema eléctrico', 'Aire acondicionado', 'Latonería y pintura', 'Alineación y balanceo', 'Diagnóstico'];
-const ESP_BASE = ['General', 'Motor', 'Frenos', 'Electricidad', 'Suspensión', 'Latonería y pintura', 'Aire acondicionado', 'Diagnóstico'];
+const ESP_BASE = ESPECIALIDADES.filter((e) => e !== 'Otros');
 const MARCAS_BASE = ['Toyota', 'Chevrolet', 'Ford', 'Hyundai', 'Kia', 'Renault', 'Fiat', 'Jeep', 'Nissan', 'Mitsubishi'];
 const nid = (arr) => Math.max(0, ...(arr || []).map((x) => +x.id || 0)) + 1;
 // Selector de fecha: se carga una sola vez; si no está en el APK, queda null (no rompe)
@@ -306,6 +307,18 @@ export default function AdminHomeScreen({ navigation, route }) {
   const salir = async () => { await clearSession(); navigation.reset({ index: 0, routes: [{ name: 'Login' }] }); };
   const [ajustesOpen, setAjustesOpen] = useState(false);
   const [menuItem, setMenuItem] = useState(null);
+  const [invModal, setInvModal] = useState(null); // 'cliente' | 'mecanico' → ventana de compartir enlace / QR
+  const resolverTecnico = (item, aprobar) => {
+    const ejecutar = async () => {
+      try {
+        await api('/api/invitaciones/aprobar', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, usuario: item.usuario, aprobar }) });
+        await recargar();
+        Alert.alert(aprobar ? '✅ Técnico aprobado' : 'Solicitud rechazada', aprobar ? item.n + ' ya puede entrar a la app.' : 'Se eliminó la solicitud de ' + item.n + '.');
+      } catch (e) { Alert.alert('No se pudo', e.message || 'Intenta de nuevo.'); }
+    };
+    if (aprobar) ejecutar();
+    else Alert.alert('Rechazar solicitud', '¿Rechazar a ' + item.n + '? Se elimina su registro.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Rechazar', style: 'destructive', onPress: ejecutar }]);
+  };
   // El botón 🔄 (modo técnico) solo se muestra si el usuario está marcado como "Administrador y Técnico".
   const [esMechOk, setEsMechOk] = useState(!!(me && me.esMech));
   useEffect(() => {
@@ -475,6 +488,7 @@ export default function AdminHomeScreen({ navigation, route }) {
         <BotonAjustes onPress={() => setAjustesOpen(true)} />
         <TouchableOpacity style={s.logout} onPress={salir}><Text style={{ color: '#fff', fontSize: 12 }}>Salir</Text></TouchableOpacity>
       </View>
+      {invModal && taller ? <InvitarModal rol={invModal} taller={taller} onClose={() => setInvModal(null)} /> : null}
       <ModalKB visible={!!menuItem} transparent animationType="fade" onRequestClose={() => setMenuItem(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: '#fff', borderRadius: 18, padding: 18 }}>
@@ -711,7 +725,7 @@ export default function AdminHomeScreen({ navigation, route }) {
       {tab === 'cotiza' && taller && <Cotizaciones data={data} guardar={guardar} cur={cur} loading={loading} recargar={recargarManual} taller={taller} onNav={setTab} />}
 
       {tab === 'cli' && taller && (
-        <Listado titulo="＋ Nuevo cliente" onAdd={() => setModal({ tipo: 'cliente', item: null })} datos={clients} loading={loading} recargar={recargarManual} vacio="Sin clientes."
+        <Listado titulo="＋ Nuevo cliente" onAdd={() => setModal({ tipo: 'cliente', item: null })} onInvitar={() => setInvModal('cliente')} datos={clients} loading={loading} recargar={recargarManual} vacio="Sin clientes."
           render={(item) => (
             <TouchableOpacity style={s.card} onPress={() => {
               const opciones = [
@@ -722,7 +736,7 @@ export default function AdminHomeScreen({ navigation, route }) {
               if (esSuper) opciones.push({ text: '🗑 Eliminar', style: 'destructive', onPress: () => eliminarItem('cliente', item) });
               setMenuItem({ titulo: item.n, sub: item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones });
             }}>
-              <Text style={s.veh}>{item.n} {item.activo === false ? '· inactivo' : ''}</Text>
+              <Text style={s.veh}>{item.n} {item.activo === false ? '· inactivo' : ''}{item.viaInvitacion ? ' · 🔗 por enlace' : ''}</Text>
               <Text style={s.muted}>{item.tipoDoc || 'Cédula'} {item.doc || '—'} · {item.tel || ''}</Text>
               <Text style={s.muted}>{vehicles.filter((v) => v.owner === item.n).length} vehículo(s){item.usuario ? ' · acceso: ' + item.usuario : ' · sin acceso'}</Text>
             </TouchableOpacity>
@@ -740,9 +754,18 @@ export default function AdminHomeScreen({ navigation, route }) {
       )}
 
       {tab === 'mec' && taller && (
-        <Listado titulo="＋ Nuevo técnico" onAdd={() => setModal({ tipo: 'mecanico', item: null })} datos={mecanicos} loading={loading} recargar={recargarManual} vacio="Sin técnicos."
+        <Listado titulo="＋ Nuevo técnico" onAdd={() => setModal({ tipo: 'mecanico', item: null })} onInvitar={() => setInvModal('mecanico')}
+          datos={[...mecanicos].sort((a, b) => (b.pendiente ? 1 : 0) - (a.pendiente ? 1 : 0))} loading={loading} recargar={recargarManual} vacio="Sin técnicos."
           render={(item) => (
-            <TouchableOpacity style={s.card} onPress={() => {
+            <TouchableOpacity style={[s.card, item.pendiente && { borderColor: '#F3C76B', borderWidth: 1.5, backgroundColor: '#FFFBF0' }]} onPress={() => {
+              if (item.pendiente) {
+                setMenuItem({ titulo: item.n, sub: 'Se registró por enlace · ' + (item.sp || '') + ' · espera tu aprobación', opciones: [
+                  { text: '✅ Aprobar técnico', onPress: () => resolverTecnico(item, true) },
+                  { text: '❌ Rechazar solicitud', style: 'destructive', onPress: () => resolverTecnico(item, false) },
+                  { text: 'Ver / editar datos', onPress: () => setModal({ tipo: 'mecanico', item }) },
+                ] });
+                return;
+              }
               const opciones = [
                 { text: 'Editar', onPress: () => setModal({ tipo: 'mecanico', item }) },
               ];
@@ -751,8 +774,9 @@ export default function AdminHomeScreen({ navigation, route }) {
               if (esSuper) opciones.push({ text: '🗑 Eliminar', style: 'destructive', onPress: () => eliminarItem('mecanico', item) });
               setMenuItem({ titulo: item.n, sub: item.usuario ? 'Acceso: ' + item.usuario : 'Sin acceso a la app', opciones });
             }}>
-              <Text style={s.veh}>{item.n} {item.activo === false ? '· inactivo' : ''}</Text>
-              <Text style={s.muted}>{item.sp || 'General'}{item.usuario ? ' · acceso: ' + item.usuario : ' · sin acceso'}</Text>
+              <Text style={s.veh}>{item.n} {item.pendiente ? '· ⏳ pendiente de aprobación' : (item.activo === false ? '· inactivo' : '')}</Text>
+              <Text style={s.muted}>{item.sp || 'General'}{item.usuario ? ' · acceso: ' + item.usuario : ' · sin acceso'}{item.viaInvitacion ? ' · 🔗 por enlace' : ''}</Text>
+              {item.pendiente ? <Text style={{ color: '#b45309', fontWeight: '800', fontSize: 12, marginTop: 4 }}>Toca para aprobar o rechazar</Text> : null}
             </TouchableOpacity>
           )} />
       )}
@@ -906,7 +930,62 @@ function coincide(x, q) {
   return norm(q).split(/\s+/).filter(Boolean).every((w) => t.includes(w));
 }
 
-function Listado({ titulo, onAdd, datos, loading, recargar, vacio, render }) {
+/* Compartir enlace / QR de invitación: uno para CLIENTES y otro para TÉCNICOS */
+function InvitarModal({ rol, taller, onClose }) {
+  const [inv, setInv] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [err, setErr] = useState('');
+  const esTec = rol === 'mecanico';
+  const cargar = async (nuevo) => {
+    setCargando(true); setErr('');
+    try { setInv(await api('/api/invitaciones', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, rol, nuevo: !!nuevo }) })); }
+    catch (e) { setErr(e.message || 'No se pudo crear el enlace.'); } finally { setCargando(false); }
+  };
+  useEffect(() => { cargar(false); }, []); // eslint-disable-line
+  const mensaje = () => (esTec
+    ? '🔧 ¡Hola! Te invito a unirte como TÉCNICO al taller ' + taller.nombre + ' en la app TallerOS.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token + '\n\nEl taller aprobará tu registro.'
+    : '🚗 ¡Hola! Te invito a registrarte como CLIENTE del taller ' + taller.nombre + ' en la app TallerOS y seguir el avance de tu vehículo.\n\n1️⃣ Abre este enlace e instala la app:\n' + inv.url + '\n2️⃣ Regístrate con tus datos y crea tu usuario y contraseña.\n\nSi la app te pide un código de invitación, escribe: ' + inv.token);
+  const compartir = async () => { try { await Share.share({ message: mensaje() }); } catch (e) { /* cancelado */ } };
+  const desactivar = () => Alert.alert('Desactivar enlace', 'El enlace y el QR dejarán de funcionar. ¿Desactivarlo?', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Desactivar', style: 'destructive', onPress: async () => { try { await api('/api/invitaciones/desactivar', { method: 'POST', body: JSON.stringify({ tallerId: taller.id, rol }) }); Alert.alert('Enlace desactivado', 'Ya no se puede usar. Puedes crear uno nuevo cuando quieras.'); onClose(); } catch (e) { Alert.alert('No se pudo', e.message); } } },
+  ]);
+  return (
+    <ModalKB visible transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.55)', justifyContent: 'flex-end' }}>
+        <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '92%' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#16191d' }}>🔗 Invitar {esTec ? 'técnicos' : 'clientes'}</Text>
+            <TouchableOpacity onPress={onClose}><Text style={{ fontSize: 24, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+          </View>
+          <ScrollView>
+            <Text style={{ fontSize: 13, color: '#6b7480', marginTop: 6 }}>
+              {esTec ? 'Este enlace es SOLO para técnicos. Cada técnico se registra solo y tú lo apruebas antes de que pueda entrar.' : 'Este enlace es SOLO para clientes. Cada cliente se registra solo y entra a la app de inmediato.'}
+            </Text>
+            {cargando ? <ActivityIndicator style={{ marginVertical: 40 }} color="#F5B700" size="large" /> : err ? <Text style={{ color: '#dc2626', fontWeight: '700', marginVertical: 20 }}>{err}</Text> : inv ? (
+              <View style={{ alignItems: 'center', marginTop: 14 }}>
+                <Image source={{ uri: inv.qr }} style={{ width: 230, height: 230, borderRadius: 12, backgroundColor: '#fff' }} />
+                <Text style={{ fontSize: 12, color: '#6b7480', marginTop: 6 }}>Que lo escanee con la cámara del teléfono</Text>
+                <Text selectable style={{ fontSize: 13, color: '#2563EB', fontWeight: '700', marginTop: 10, textAlign: 'center' }}>{inv.url}</Text>
+                <Text style={{ fontSize: 22, fontWeight: '900', letterSpacing: 5, backgroundColor: '#f3f4f6', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 14, marginTop: 8 }}>{inv.token}</Text>
+                <Text style={{ fontSize: 11.5, color: '#8a94a3', marginTop: 6 }}>Vence el {new Date(inv.expira).toLocaleDateString('es-VE')} · {inv.usos} registro(s) con este enlace</Text>
+                <TouchableOpacity style={{ backgroundColor: '#25D366', borderRadius: 14, paddingVertical: 14, alignSelf: 'stretch', alignItems: 'center', marginTop: 16 }} onPress={compartir} activeOpacity={0.85}>
+                  <Text style={{ fontWeight: '800', color: '#0b3d20', fontSize: 15.5 }}>📤 Compartir enlace (WhatsApp y más)</Text>
+                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, alignSelf: 'stretch' }}>
+                  <TouchableOpacity style={{ flex: 1, backgroundColor: '#eef1f5', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }} onPress={() => cargar(true)}><Text style={{ fontWeight: '700', color: '#16191d' }}>🔄 Nuevo enlace</Text></TouchableOpacity>
+                  <TouchableOpacity style={{ flex: 1, backgroundColor: '#fdecec', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }} onPress={desactivar}><Text style={{ fontWeight: '700', color: '#dc2626' }}>⛔ Desactivar</Text></TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+          </ScrollView>
+        </View>
+      </View>
+    </ModalKB>
+  );
+}
+
+function Listado({ titulo, onAdd, onInvitar, datos, loading, recargar, vacio, render }) {
   const [q, setQ] = useState('');
   const filtrados = (datos || []).filter((x) => coincide(x, q));
   return (
@@ -914,6 +993,11 @@ function Listado({ titulo, onAdd, datos, loading, recargar, vacio, render }) {
       <View style={{ padding: 14, paddingBottom: 0, gap: 10 }}>
         <TextInput style={s.input} value={q} onChangeText={setQ} placeholder="Buscar por nombre, placa, teléfono…" />
         <TouchableOpacity style={s.addBtn} onPress={onAdd}><Text style={s.addT}>{titulo}</Text></TouchableOpacity>
+        {onInvitar ? (
+          <TouchableOpacity style={{ backgroundColor: '#EAF1FF', borderWidth: 1.5, borderColor: '#2563EB', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }} onPress={onInvitar} activeOpacity={0.8}>
+            <Text style={{ color: '#1D4ED8', fontWeight: '800', fontSize: 14.5 }}>🔗 Compartir enlace / QR</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       <FlatList data={filtrados} keyExtractor={(x, i) => String(x.id || i)} contentContainerStyle={{ padding: 14 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={recargar} />}

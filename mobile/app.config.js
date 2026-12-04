@@ -11,6 +11,7 @@ module.exports = ({ config }) => {
   // Variante de PRUEBA: se instala al lado de la app real (otro paquete), sin desinstalar nada.
   if (process.env.APP_VARIANT === 'prueba') {
     out.name = 'TallerOS Prueba';
+    out.scheme = 'talleros-prueba'; // para que no choque con la app real al abrir enlaces de invitación
     out.android = { ...(config.android || {}), package: 'com.talleros.app.prueba' };
   }
 

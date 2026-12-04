@@ -12,6 +12,7 @@
     "@react-navigation/native": "^6.1.17",
     "@react-navigation/native-stack": "^6.9.26",
     "expo": "~54.0.0",
+    "expo-application": "~7.0.8",
     "expo-constants": "~18.0.14",
     "expo-device": "~8.0.10",
     "expo-file-system": "~19.0.24",

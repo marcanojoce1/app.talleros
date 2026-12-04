@@ -2,6 +2,7 @@ import { useTema } from '../theme';
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking } from 'react-native';
 import { ModalKB } from '../ui';
+import { RegistroInvitacion, CodigoInvitacion, leerInvitacionPendiente, limpiarInvitacionPendiente, leerReferrerInstalacion, suscribirInvitacion } from '../registro';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api, saveSession, getApiUrl, guardarApiUrl, cargarApiUrl, despertarServidor, registrarNotificacionesPush } from '../api';
 
@@ -19,8 +20,8 @@ const GRADS = [
 export default function LoginScreen({ navigation }) {
   useTema(); // se vuelve a dibujar al cambiar ☀️/🌙
   const [grad] = useState(() => GRADS[Math.floor(Math.random() * GRADS.length)]);
-  const [usuario, setUsuario] = useState('');
-  const [password, setPassword] = useState('');
+  const [usuarioEscrito, setUsuario] = useState('');
+  const [claveEscrita, setPassword] = useState('');
   const [verClave, setVerClave] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,6 +40,32 @@ export default function LoginScreen({ navigation }) {
   const [verNv, setVerNv] = useState(false);
   const [errCambio, setErrCambio] = useState('');
   const [contactoOpen, setContactoOpen] = useState(false);
+  // ---- invitación por enlace / QR / código ----
+  const [invToken, setInvToken] = useState(null);
+  const [invInfo, setInvInfo] = useState(null);
+  const [codigoOpen, setCodigoOpen] = useState(false);
+  const procesarInvitacion = React.useCallback(async (token, silencioso) => {
+    if (!token) return;
+    try {
+      const info = await api('/api/invitaciones/' + token + '/info', { _reintento: false });
+      setInvToken(token); setInvInfo(info);
+    } catch (e) {
+      await limpiarInvitacionPendiente();
+      if (!silencioso) Alert.alert('Invitación no válida', e.message || 'El enlace venció o fue desactivado. Pide uno nuevo al taller.');
+    }
+  }, []);
+  React.useEffect(() => {
+    let vivo = true;
+    (async () => {
+      await cargarApiUrl();
+      const pend = await leerInvitacionPendiente();
+      if (pend && vivo) { await procesarInvitacion(pend, false); return; }
+      const ref = await leerReferrerInstalacion();
+      if (ref && vivo) await procesarInvitacion(ref, true);
+    })();
+    const off = suscribirInvitacion((t) => procesarInvitacion(t, false));
+    return () => { vivo = false; off(); };
+  }, [procesarInvitacion]);
   const [contacto, setContacto] = useState(null);
   const HERO = [
     { t: 'Tu taller en el bolsillo', s: 'Órdenes, avances y clientes al instante.' },
@@ -67,7 +94,9 @@ export default function LoginScreen({ navigation }) {
       setContacto({ mensaje: 'Para acceder a TallerOS, contáctanos.', correo: '', telefono: '' });
     }
   };
-  const login = async () => {
+  const login = async (uArg, pArg) => {
+    const usuario = typeof uArg === 'string' ? uArg : usuarioEscrito;
+    const password = typeof pArg === 'string' ? pArg : claveEscrita;
     setError(''); setLoading(true);
     const avisoLento = setTimeout(() => setError('⏳ El servidor está iniciando, puede tardar unos segundos la primera vez…'), 4000);
     try {
@@ -152,10 +181,10 @@ export default function LoginScreen({ navigation }) {
           <>
             <Text style={s.h}>Iniciar sesión</Text>
             <Text style={s.label}>Usuario o correo</Text>
-            <TextInput style={s.input} value={usuario} onChangeText={setUsuario} autoCapitalize="none" />
+            <TextInput style={s.input} value={usuarioEscrito} onChangeText={setUsuario} autoCapitalize="none" />
             <Text style={s.label}>Contraseña</Text>
             <View style={{ position: 'relative', justifyContent: 'center' }}>
-              <TextInput style={[s.input, { paddingRight: 48 }]} value={password} onChangeText={setPassword} secureTextEntry={!verClave} autoCapitalize="none" />
+              <TextInput style={[s.input, { paddingRight: 48 }]} value={claveEscrita} onChangeText={setPassword} secureTextEntry={!verClave} autoCapitalize="none" />
               <TouchableOpacity style={{ position: 'absolute', right: 12, padding: 6 }} onPress={() => setVerClave(!verClave)}>
                 <Text style={{ fontSize: 18 }}>{verClave ? '🙈' : '👁️'}</Text>
               </TouchableOpacity>
@@ -166,6 +195,9 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
             <TouchableOpacity onPress={() => { setRecovering(true); setStep(1); }}>
               <Text style={s.link}>¿Olvidaste tu contraseña?</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setCodigoOpen(true)} style={{ marginTop: 6 }}>
+              <Text style={s.link}>🎟️ Tengo un código de invitación</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={abrirContacto} style={{ marginTop: 6 }}>
               <Text style={s.link}>¿No tienes cuenta? Contáctanos</Text>
@@ -261,6 +293,18 @@ export default function LoginScreen({ navigation }) {
           </View>
         </View>
       </ModalKB>
+    <CodigoInvitacion visible={codigoOpen} onClose={() => setCodigoOpen(false)} onCodigo={(c) => { setCodigoOpen(false); procesarInvitacion(c, false); }} />
+    <RegistroInvitacion visible={!!invToken && !!invInfo} token={invToken} info={invInfo} onClose={() => { setInvToken(null); setInvInfo(null); limpiarInvitacionPendiente(); }}
+      onListo={(r) => {
+        setInvToken(null); setInvInfo(null);
+        if (r.pendiente) {
+          setUsuario(r.usuario); setPassword('');
+          Alert.alert('✅ Registro enviado', 'Quedó pendiente de aprobación. Cuando el administrador de ' + (r.taller || 'el taller') + ' lo apruebe, podrás entrar con tu usuario y contraseña.');
+        } else {
+          setUsuario(r.usuario); setPassword(r.password);
+          login(r.usuario, r.password);
+        }
+      }} />
     </ScrollView>
     </LinearGradient>
   );
