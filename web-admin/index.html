@@ -675,6 +675,10 @@ function renderMecList(sc){
 }
 function openMec(id){mecSel=id;mecScreen='detail';renderPhone();}
 function backList(){mecScreen='list';mecSel=null;dispose3D();renderPhone();}
+// Avances: se muestra SOLO el último; el botón "Ver detalle" despliega todos
+window.AV_TODOS=window.AV_TODOS||{};
+function avListaHtml(v,filaFn,rer,vacio){const arr=v.advances||[];if(!arr.length)return vacio;const todos=!!window.AV_TODOS[v.id];const orden=arr.slice().reverse();const filas=(todos?orden:orden.slice(0,1)).map((a,i)=>filaFn(a,arr.length-1-i)).join('');const btn=arr.length>1?`<button class="wbtn wbtn-g" style="margin-top:8px;width:100%;color:#1D4ED8" onclick="avToggle(${v.id},'${rer}')">${todos?'▴ Ocultar el detalle':'📋 Ver detalle de los avances ('+arr.length+')'}</button>`:'';return filas+btn;}
+function avToggle(id,rer){window.AV_TODOS[id]=!window.AV_TODOS[id];if(rer==='order')renderOrderModal(id);else renderPhone();}
 function renderMecDetail(sc){
   const v=veh(mecSel);const st=STATUS[v.status]||{c:'espera',l:'Sin estado'};
   document.getElementById('appTitle').textContent=v.model.split(' ').slice(0,2).join(' ');
@@ -703,7 +707,7 @@ function renderMecDetail(sc){
        <button class="statbtn ${v.status==='espera'?'on':''}" onclick="setStatus(${v.id},'espera')">↺ En espera</button>
      </div>
      <div style="font-size:12px;font-weight:600;margin:14px 0 4px">Avance: <span class="mono" id="pctLbl">${v.progress}%</span></div>
-     <input type="range" class="slider" min="0" max="100" value="${v.progress}" oninput="document.getElementById('pctLbl').textContent=this.value+'%'" onchange="setProgress(${v.id},+this.value)">
+     <input type="range" class="slider" min="${v.progress||0}" max="100" value="${v.progress}" oninput="document.getElementById('pctLbl').textContent=this.value+'%'" onchange="setProgress(${v.id},+this.value)">
    </div>
    <div class="mcard"><div style="font-size:12px;font-weight:600;margin-bottom:8px">Registrar avance</div>
      <input class="minput" id="advTxt" placeholder="Describe el avance…">
@@ -711,12 +715,12 @@ function renderMecDetail(sc){
      <div style="display:flex;gap:7px;margin-top:7px"><button class="mbtn mbtn-s" style="flex:1" onclick="addPhoto(${v.id})">📷 Tomar foto</button><button class="mbtn mbtn-s" style="flex:1" onclick="addVideo(${v.id})">🎥 Subir video</button></div>
      <button class="mbtn mbtn-s" style="margin-top:9px;color:var(--amber);border-color:#f3d28a" onclick="reportExtra(${v.id})">⚠ Reportar trabajo adicional</button>
    </div>
-   <div class="mcard"><div style="font-size:12px;font-weight:600;margin-bottom:2px">Bitácora</div>${v.advances.length?v.advances.slice().reverse().map(feedRow).join(''):'<div class="empty">Sin avances aún.</div>'}</div>`;
+   <div class="mcard"><div style="font-size:12px;font-weight:600;margin-bottom:2px">Bitácora</div>${avListaHtml(v,(a,i)=>feedRow(a,i),'phone','<div class="empty">Sin avances aún.</div>')}</div>`;
 }
 function feedRow(a){const ic=TYPEICON[a.type]||TYPEICON.nota;let media='';
   if(a.media==='photo')media=`<div class="media photo" onclick="openMedia('photo','${(a.m||'').replace(/'/g,'')}')"><div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg></div><div class="mtime">📷 toca para ampliar</div></div>`;
   else if(a.media==='video'||a.media==='live')media=`<div class="media live" onclick="openMedia('video','${(a.m||'').replace(/'/g,'')}')"><div class="livebadge">🎥 VIDEO</div><div class="mi" style="background:rgba(255,255,255,.18);border-radius:50%;width:46px;height:46px;display:grid;place-items:center"><svg viewBox="0 0 24 24" fill="#fff" style="margin-left:3px"><path d="M8 5v14l11-7z"/></svg></div><div class="mtime">toca para reproducir</div></div>`;
-  return `<div class="feeditem"><div class="fi ${ic[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[1]}</svg></div><div style="flex:1"><div class="ft">${a.t}</div><div class="fm">${a.m} · ${a.ago}</div>${media}</div></div>`;}
+  return `<div class="feeditem"><div class="fi ${ic[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[1]}</svg></div><div style="flex:1"><div class="ft">${a.t}</div><div class="fm">${a.m} · ${a.at&&typeof fmtFH==="function"?fmtFH(a.at):a.ago}</div>${media}</div></div>`;}
 function openMedia(kind,by){
   document.getElementById('modalH').innerHTML=`<h2>${kind==='video'?'Video del trabajo':'Foto del trabajo'}</h2>`;
   document.getElementById('modalB').innerHTML=`<div style="border-radius:14px;overflow:hidden;background:#0e1116;height:300px;display:grid;place-items:center;position:relative">
@@ -752,7 +756,7 @@ function renderClient(sc){
      <div style="font-size:12px;color:var(--muted)">${fmtDate(v.nextMaint.fecha)} · a los ${v.nextMaint.km} km</div>
      ${v.reminderOn?'<div style="font-size:11px;color:var(--purple);font-weight:600;margin-top:5px">🔔 Te recordaremos esta fecha</div>':''}
    </div>
-   <div class="mcard"><div style="font-size:12px;font-weight:600;margin-bottom:2px">Seguimiento</div>${v.advances.length?v.advances.slice().reverse().slice(0,5).map(feedRow).join(''):'<div class="empty">Aún no hay novedades.</div>'}</div>
+   <div class="mcard"><div style="font-size:12px;font-weight:600;margin-bottom:2px">Seguimiento</div>${avListaHtml(v,(a,i)=>feedRow(a,i),'phone','<div class="empty">Aún no hay novedades.</div>')}</div>
    <div style="display:flex;gap:8px;margin-bottom:12px"><button class="mbtn mbtn-p" style="flex:1" onclick="openReport(${v.id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg> Ver informe</button><button class="mbtn mbtn-s" style="flex:none;padding:11px 13px" onclick="toast('Chat con el taller (demo)')">💬</button></div>
    <div class="mcard"><div style="font-size:12px;font-weight:600;margin-bottom:9px">Agendar cita</div>
      <div class="mlabel">Tipo de servicio</div><select class="msel" id="ciTipo">${TIPOS.map(t=>`<option>${t}</option>`).join('')}</select>
@@ -975,7 +979,7 @@ function zoom3D(d){camDist=Math.max(3,Math.min(8,camDist+d*.6));}
 
 /* MUTATIONS */
 function setStatus(id,s){const v=veh(id);if(v.status===s)return;v.status=s;if(s==='term'){v.progress=100;pushHistory(v);}if(s==='rep'&&v.progress===0)v.progress=10;if(!v.mech&&s==='rep')v.mech='Jorge Ramos';v.advances.push({t:STATUS[s].l,m:v.mech||'Técnico',type:s==='term'?'check':'estado',ago:'ahora'});notify(v,`Actualización de tu ${v.model}: ${STATUS[s].l}.`);}
-function setProgress(id,p){const v=veh(id);v.progress=p;if(p>0&&v.status==='espera')v.status='rep';notify(v,`Avance de tu ${v.model}: ${p}% completado.`);}
+function setProgress(id,p){const v=veh(id);p=+p||0;if(p<=(v.progress||0))return;v.progress=p;if(p>0&&v.status==='espera')v.status='rep';notify(v,`Avance de tu ${v.model}: ${p}% completado.`);}
 function addAdv(id){const v=veh(id);const i=document.getElementById('advTxt');const t=i.value.trim();if(!t)return;v.advances.push({t,m:v.mech||'Técnico',type:'nota',ago:'ahora'});i.value='';notify(v,`Nuevo comentario del técnico en tu ${v.model}: ${t}`);}
 function addPhoto(id){const v=veh(id);v.advances.push({t:'Foto del avance',m:v.mech||'Técnico',type:'foto',media:'photo',ago:'ahora'});notify(v,`El técnico subió una nueva foto de tu ${v.model}.`);}
 function addVideo(id){const v=veh(id);v.advances.push({t:'Video del trabajo subido',m:v.mech||'Técnico',type:'foto',media:'video',ago:'ahora'});notify(v,`🎥 El técnico subió un video del trabajo en tu ${v.model}. Toca para verlo.`);}
@@ -1562,7 +1566,7 @@ function histDetail(i){const h=store.history[i];window._actaId=h.vehId;window._a
    <div class="kv"><span class="k">Observaciones</span><span class="vv" style="text-align:right;max-width:60%">${h.recepcion.obs}</span></div>`:''}
    <h3 style="font-size:14px;margin:16px 0 8px">Daños en recepción (${(h.damages||[]).length})</h3>
    ${(h.damages||[]).length?(h.damages||[]).map(d=>`<div class="kv"><span class="k">#${d.n} ${d.tipo}</span><span class="vv">${sn[d.sev]}</span></div>`).join(''):'<div style="font-size:13px;color:var(--muted)">Sin daños registrados.</div>'}
-   ${(h.materiales&&h.materiales.length)?`<h3 style="font-size:14px;margin:16px 0 8px">Repuestos y materiales</h3>${h.materiales.map(m=>`<div class="kv"><span class="k">${m.nombre}${(+m.cant||1)>1?' ×'+m.cant:''}</span><span class="vv">${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</span></div>`).join('')}`:''}
+   ${(h.materiales&&h.materiales.length)?`<h3 style="font-size:14px;margin:16px 0 8px">Repuestos y materiales</h3>${h.materiales.map(m=>`<div class="kv"><span class="k">${m.nombre}${(+m.cant||1)>1?' ×'+m.cant:''}</span><span class="vv">${m.delCliente?'<span style="color:#2563EB">Suministrado por el cliente</span>':cur+' '+((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</span></div>`).join('')}`:''}
    ${(h.advances&&h.advances.length)?`<h3 style="font-size:14px;margin:16px 0 8px">Avances registrados</h3>${h.advances.filter(a=>a.type!=='recep').map(a=>`<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div style="font-size:12.5px;font-weight:600">${a.t||''}</div><div style="font-size:11.5px;color:var(--muted)">${a.m||''}${a.ago?' · '+a.ago:''}</div>${(a.fotos&&a.fotos.length?a.fotos:(a.foto?[a.foto]:[])).map((f,k)=>`<img src="${f}" style="max-width:48%;border-radius:8px;margin:6px 4px 0 0;max-height:150px;object-fit:cover;cursor:zoom-in" onclick="verFotoGrande(this.src)">${a.fotosTxt&&a.fotosTxt[k]?`<div style="font-size:11px">💬 ${a.fotosTxt[k]}</div>`:''}`).join('')}</div>`).join('')}`:''}
    <h3 style="font-size:14px;margin:16px 0 8px">Bitácora del trabajo</h3>
    ${(h.bitacora||[]).map(b=>`<div style="font-size:13px;padding:4px 0;color:var(--ink-2)">• ${b}</div>`).join('')}
@@ -2672,7 +2676,7 @@ function matCatAbrir(){const b=document.getElementById('matCatBox');if(!b)return
   const L=(store.materiales||[]).filter(m=>m&&m.nombre&&!m.eliminado&&String(m.nombre).toLowerCase().includes(q));
   b.style.display='block';
   b.innerHTML=`<input id="matCatQ" placeholder="Buscar material…" value="${q.replace(/"/g,'&quot;')}" oninput="matCatAbrir();document.getElementById('matCatQ').focus()" style="width:100%;margin-bottom:6px">`+(L.map(m=>`<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1;cursor:pointer;font-weight:600;font-size:13px" onclick="matCatUsar(${m.id})">${m.nombre}<div style="font-size:11px;color:var(--muted);font-weight:400">Toca para seleccionarlo · escribe el precio actual</div></span><button class="wbtn wbtn-g" style="padding:2px 8px" onclick="matCatEditar(${m.id})">✏️</button><button class="wbtn wbtn-g" style="padding:2px 8px" onclick="matCatEliminar(${m.id})">🗑</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales registrados.</div>');}
-function pgMatEdit(i,campo,val){const m=window._pgMats[i];if(!m)return;if(campo==='nombre')m.nombre=val;else m[campo]=+val||0;if(campo!=='nombre'){const tot=window._pgMats.reduce((n,x)=>n+(+x.precio||0)*(+x.cant||1),0);const el=document.getElementById('pgMatTot');if(el)el.textContent=curSym()+' '+tot.toLocaleString('es-VE');const sub=document.getElementById('pgMatSub'+i);if(sub)sub.textContent=curSym()+' '+((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE');}}
+function pgMatEdit(i,campo,val){const m=window._pgMats[i];if(!m)return;if(campo==='nombre')m.nombre=val;else m[campo]=+val||0;if(campo!=='nombre'){const tot=window._pgMats.reduce((n,x)=>n+(x.delCliente?0:(+x.precio||0)*(+x.cant||1)),0);const el=document.getElementById('pgMatTot');if(el)el.textContent=curSym()+' '+tot.toLocaleString('es-VE');const sub=document.getElementById('pgMatSub'+i);if(sub)sub.textContent=curSym()+' '+((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE');}}
 function _verFotoGrandeOld(src){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.92);display:grid;place-items:center;cursor:zoom-out;padding:20px';d.innerHTML=`<img src="${src}" style="max-width:96%;max-height:92%;border-radius:10px"/>`;d.onclick=()=>d.remove();document.body.appendChild(d);}
 function verFotoGrande(src){
   const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.94);overflow:hidden;touch-action:none;user-select:none';
@@ -2946,7 +2950,7 @@ function openOrder(id,opts){
 function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'espera',l:'Sin estado'};const d=dias(v.ingreso);
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">${v.numOrden?'OS'+String(v.numOrden).padStart(4,'0'):'ORD-'+String(id).padStart(4,'0')}</div><h2>${v.model}</h2><div style="margin-top:4px"><span class="pill s-${st.c}"><span class="pd"></span>${st.l}</span></div></div>`;
   const ICONAV={nota:'📝',atencion:'⚠️',recep:'🔧',check:'✅',term:'✅'};
-  const adv=v.advances.slice().reverse().map((a,i)=>movRowHtml(v,a,v.advances.length-1-i)).join('')||'<div style="font-size:12px;color:var(--muted)">Sin movimientos.</div>';
+  const adv=avListaHtml(v,(a,real)=>movRowHtml(v,a,real),'order','<div style="font-size:12px;color:var(--muted)">Sin movimientos.</div>');
   const nFotos=v.advances.reduce((n,a)=>n+((a.fotos&&a.fotos.length)||(a.foto?1:0)),0);
   document.getElementById('modalB').innerHTML=`
    <div class="kv"><span class="k">Placa</span><span class="vv"><span class="plate">${v.plate}</span></span></div>
@@ -2960,7 +2964,7 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
    ${v.status==='wait'?`<div class="noprint" style="background:#FFF6E5;border:1.5px solid #F3C76B;border-radius:12px;padding:10px 14px;margin-bottom:10px"><b style="color:#8a5a00;font-size:13px">⏳ Esperando repuesto</b><button class="wbtn wbtn-d" style="background:#16a34a;border-color:#16a34a;width:100%;justify-content:center;margin-top:8px" onclick="orderAction(${id},'rep')">▶ Continuar trabajo</button></div>`:''}
    <div class="noprint" style="background:#f7f9fb;border:1px solid var(--line);border-radius:12px;padding:12px 14px">
      <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:6px"><span>Avance del trabajo</span><span id="gtPct">${v.progress||0}%</span></div>
-     <input type="range" min="0" max="100" step="5" value="${v.progress||0}" style="width:100%" oninput="document.getElementById('gtPct').textContent=this.value+'%'" onchange="gtProgreso(${id},+this.value)">
+     <input type="range" min="${v.progress||0}" max="100" step="5" value="${v.progress||0}" style="width:100%" oninput="document.getElementById('gtPct').textContent=this.value+'%'" onchange="gtProgreso(${id},+this.value)">
      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
        <button class="wbtn wbtn-p" style="justify-content:center" onclick="gtAvance(${id})">📷 Añadir avance (fotos, video o nota)</button>
        <button class="wbtn wbtn-g" style="justify-content:center;color:var(--amber)" onclick="gtAdicional(${id})">⚠ Reportar adicional</button>
@@ -2985,7 +2989,7 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
 function verActaOpciones(id){const v=veh(id);if(!v)return;
   const full=confirm('¿Ver el ACTA COMPLETA (con trabajo realizado)?\n\nAceptar = acta completa\nCancelar = solo acta de recepción');
   window.open(API+'/api/'+(full?'trabajo':'acta')+'/'+CURRENT_TALLER+'/'+id,'_blank');}
-function gtProgreso(id,p){const v=veh(id);v.progress=p;v.progressAt=Date.now();if(v.status==='wait')v.status='rep';
+function gtProgreso(id,p){const v=veh(id);p=+p||0;if(p<=(v.progress||0)){renderWeb();return;}v.progress=p;v.progressAt=Date.now();if(v.status==='wait')v.status='rep';
   v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'📊 Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:true});
   try{(store.notifs=store.notifs||[]).push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:'🔧 Tu '+v.model+' va al '+p+'% de avance',time:'ahora',read:false});}catch(e){}
   persistNow();renderWeb();toast('Avance guardado: '+p+'%');}
@@ -3118,14 +3122,17 @@ function openPagoModal(id){const v=veh(id);
   window._pgTipo='completo';window._pgVeh=id;window._pgFoto=null;window._pgMats=[];pgRenderBody();document.getElementById('modal').classList.add('on');
 }
 
-function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]).filter(m=>m&&!m.eliminado);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(+m.precio||0)*(+m.cant||1),0);
+function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]).filter(m=>m&&!m.eliminado);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(m.delCliente?0:(+m.precio||0)*(+m.cant||1)),0);
   return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#f7f9fb"><div style="font-weight:700;font-size:13px;margin-bottom:8px">🔩 Repuestos y materiales usados en la reparación</div>
-   ${L.map((m,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding:4px 0;flex-wrap:wrap"><input value="${String(m.nombre).replace(/"/g,'&quot;')}" style="flex:2;min-width:120px" oninput="pgMatEdit(${i},'nombre',this.value)"><input type="number" value="${m.precio||''}" placeholder="Precio" style="width:90px" oninput="pgMatEdit(${i},'precio',this.value)"><input type="number" value="${m.cant||1}" min="1" style="width:56px" oninput="pgMatEdit(${i},'cant',this.value)"><b id="pgMatSub${i}">${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</b><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales agregados.</div>'}
+   ${L.map((m,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding:4px 0;flex-wrap:wrap"><input value="${String(m.nombre).replace(/"/g,'&quot;')}" style="flex:2;min-width:120px" oninput="pgMatEdit(${i},'nombre',this.value)">${m.delCliente?`<span style="font-size:11.5px;color:#2563EB;font-weight:700">Suministrado por el cliente</span>`:`<input type="number" value="${m.precio||''}" placeholder="Precio" style="width:90px" oninput="pgMatEdit(${i},'precio',this.value)">`}<input type="number" value="${m.cant||1}" min="1" style="width:56px" oninput="pgMatEdit(${i},'cant',this.value)">${m.delCliente?'':`<b id="pgMatSub${i}">${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</b>`}<label style="font-size:11px;display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" ${m.delCliente?'checked':''} onchange="pgMatCli(${i},this.checked)"> lo trajo el cliente</label><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales agregados.</div>'}
    ${cat.length?`<button class="wbtn" style="margin-top:8px;background:#FFF6D6;color:#8a6200;border:1px solid #F5B700" onclick="matCatAbrir()">📚 Materiales ya registrados (${cat.length})</button><div id="matCatBox" style="display:none;margin-top:8px;max-height:240px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px"></div>`:''}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="pmN" list="pmCat" placeholder="Detalle" style="flex:2;min-width:140px" oninput="pmAuto()"><datalist id="pmCat">${cat.map(c=>`<option value="${String(c.nombre).replace(/"/g,'&quot;')}">`).join('')}</datalist><input id="pmP" type="number" placeholder="Precio" style="width:90px"><input id="pmC" type="number" value="1" min="1" style="width:60px"><button class="wbtn wbtn-p" onclick="pgMatAdd()">＋</button></div>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12.5px;font-weight:600;cursor:pointer;background:#EAF1FF;border-radius:10px;padding:8px 10px"><input type="checkbox" id="pmCli" style="width:17px;height:17px" onchange="document.getElementById('pmP').style.display=this.checked?'none':''"> El cliente suministró este repuesto (sin precio: solo detalle y cantidad; el acta dirá "Repuesto suministrado por el cliente")</label>
    <div style="font-size:12.5px;margin-top:8px">Total materiales: <b id="pgMatTot">${cur} ${tot.toLocaleString('es-VE')}</b> · Se guardan para usarlos en otros carros.</div></div>`;}
 function pmAuto(){}
-function pgMatAdd(){const n=(document.getElementById('pmN').value||'').trim();const p=+document.getElementById('pmP').value||0;const c=+document.getElementById('pmC').value||1;if(!n){toast('Escribe el detalle');return;}
+function pgMatCli(i,v){const m=window._pgMats[i];if(!m)return;m.delCliente=!!v;if(v)m.precio=0;pgRenderBody();}
+function pgMatAdd(){const n=(document.getElementById('pmN').value||'').trim();const cli=!!(document.getElementById('pmCli')&&document.getElementById('pmCli').checked);const p=cli?0:(+document.getElementById('pmP').value||0);const c=+document.getElementById('pmC').value||1;if(!n){toast('Escribe el detalle');return;}
+  if(cli){window._pgMats.push({nombre:n,precio:0,cant:c,delCliente:true});pgRenderBody();return;}
   window._pgMats.push({nombre:n,precio:p,cant:c});if(!store.materiales)store.materiales=[];const ex=store.materiales.find(x=>String(x.nombre).toLowerCase()===n.toLowerCase());if(ex){ex.precio=p;ex.eliminado=false;}else store.materiales.push({id:Date.now(),nombre:n,precio:p});
   persistData();pgRenderBody();}
 function pgMatDel(i){window._pgMats.splice(i,1);pgRenderBody();}
@@ -3143,7 +3150,7 @@ function pgCalc(){const cur=curSym();const partes=+((document.getElementById('pg
 function confirmPago(){const v=veh(window._pgVeh);const cod=(val('pgCod')||'').trim();const fecha=val('pgFecha');const hora=val('pgHora');const foto=window._pgFoto;const t=window._pgTipo;let pago;
   if(t==='completo'){const monto=+val('pgMonto');if(!monto){toast('Ingresa el monto');return;}pago={tipoPago:'completo',total:monto,pagado:monto,cuotas:1,cuotasPagadas:1,montoCuota:0,proximoPago:'',pagos:[{n:1,monto,codigo:cod,fecha,hora,fechaISO:fecha,foto}]};}
   else{const partes=+val('pgPartes');const total=+val('pgTotal');const ahora=+val('pgAhora');const prox=val('pgProx');if(!partes||partes<2){toast('Indica al menos 2 partes');return;}if(!total||!ahora){toast('Ingresa monto total y lo que paga ahora');return;}const restante=Math.max(0,total-ahora);const montoCuota=(partes-1)>0?restante/(partes-1):0;pago={tipoPago:'partes',total,pagado:ahora,cuotas:partes,cuotasPagadas:1,montoCuota,proximoPago:prox,pagos:[{n:1,monto:ahora,codigo:cod,fecha,hora,fechaISO:fecha,foto}]};}
-  const mats=(window._pgMats||[]).slice();const totMat=mats.reduce((n,m)=>n+(+m.precio||0)*(+m.cant||1),0);pago.materiales=mats;pago.totalMateriales=totMat;pago.montoServicio=pago.total;pago.total=pago.total+totMat;if(pago.tipoPago==='completo'){pago.pagado=pago.total;if(pago.pagos[0])pago.pagos[0].monto=pago.total;}
+  const mats=(window._pgMats||[]).slice();const totMat=mats.reduce((n,m)=>n+(m.delCliente?0:(+m.precio||0)*(+m.cant||1)),0);pago.materiales=mats;pago.totalMateriales=totMat;pago.montoServicio=pago.total;pago.total=pago.total+totMat;if(pago.tipoPago==='completo'){pago.pagado=pago.total;if(pago.pagos[0])pago.pagos[0].monto=pago.total;}
   v.status='ent';v.progress=100;v.cost=pago.total;v.cerrada=true;v.entregado=true;v.fechaEntrega=new Date().toLocaleDateString('es-VE');v.advances.push({t:'Vehículo entregado · pago '+pago.tipoPago,m:v.mech||'Administración',type:'check',ago:'ahora'});
   pushHistory(v,'Vehículo entregado',pago);
   closeModal();renderWeb();renderPhone();notify(v,`Tu ${v.model} fue entregado. Pago registrado.`);persistNow();toast('Vehículo entregado · pasó a Trabajos realizados ✓');
@@ -3830,5 +3837,5 @@ document.addEventListener('DOMContentLoaded',_iconoTema);
     <div id="cotizarBody"></div>
   </div>
 </div>
-<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v297</div></body>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v298</div></body>
 </html>

@@ -190,6 +190,74 @@ router.post('/aprobar', auth, async (req, res) => {
 // =====================================================================
 // PÚBLICO: información, QR y registro
 // =====================================================================
+
+// =====================================================================
+// CLIENTE: registra SUS vehículos desde la app (no necesita al administrador)
+//  - Si la placa no existe en el taller: se crea el vehículo a su nombre.
+//  - Si ya está registrado a OTRA persona: se traspasa a este cliente solo si la placa y el
+//    VIN/serial coinciden (o, si el vehículo no tenía VIN guardado, marca/modelo/año coinciden) y no tiene una orden abierta.
+// =====================================================================
+const limpioTxt = (x, n = 60) => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').slice(0, n);
+router.post('/mi-vehiculo', auth, async (req, res) => {
+  try {
+    if (req.user.rol !== 'cliente') return res.status(403).json({ error: 'Esta opción es solo para clientes.' });
+    await asegurar();
+    const u = (await query('SELECT id, nombre, usuario, taller_id, activo, estado_registro FROM usuarios WHERE id=$1', [req.user.id])).rows[0];
+    if (!u || !u.taller_id) return res.status(400).json({ error: 'Tu cuenta no está ligada a un taller.' });
+    if (u.estado_registro === 'pendiente') return res.status(403).json({ error: 'Tu registro está pendiente de aprobación del taller. Cuando te aprueben podrás registrar tu vehículo.' });
+    const tallerId = Number(u.taller_id);
+    const b = req.body || {};
+    const marca = limpioTxt(b.marca, 40), modelo = limpioTxt(b.modelo, 60), color = limpioTxt(b.color, 30);
+    const anio = limpioTxt(b.anio, 4), plate = limpioTxt(b.plate, 12).toUpperCase(), vin = limpioTxt(b.vin, 25).toUpperCase();
+    const tipoVeh = limpioTxt(b.tipoVeh, 30) || 'Automóvil';
+    if (!marca) return res.status(400).json({ error: 'Indica la marca.' });
+    if (!modelo) return res.status(400).json({ error: 'Indica el modelo.' });
+    if (norm(plate).length < 4) return res.status(400).json({ error: 'Escribe la placa del vehículo.' });
+    if (!/^\d{4}$/.test(anio) || +anio < 1950 || +anio > new Date().getFullYear() + 1) return res.status(400).json({ error: 'Escribe un año válido (4 cifras).' });
+    if (!color) return res.status(400).json({ error: 'Indica el color.' });
+    if (vin && norm(vin).length < 5) return res.status(400).json({ error: 'El VIN / serial parece incompleto. Revísalo o déjalo vacío.' });
+
+    const d = (await leerEstado(tallerId)) || {};
+    d.clients = d.clients || []; d.vehicles = d.vehicles || [];
+    const cli = d.clients.find((c) => c.usuario && String(c.usuario).toLowerCase() === String(u.usuario).toLowerCase()) || d.clients.find((c) => norm(c.n) === norm(u.nombre));
+    if (!cli) return res.status(404).json({ error: 'No encontré tu ficha de cliente en el taller. Avisa al taller.' });
+    const nombre = cli.n || u.nombre;
+    const ahora = Date.now();
+
+    const existente = d.vehicles.find((v) => norm(v.plate) === norm(plate));
+    let resultado = 'creado'; let veh;
+    if (existente) {
+      if (norm(existente.owner) === norm(nombre)) return res.status(409).json({ error: 'Ese vehículo ya está registrado a tu nombre.' });
+      // verificación de datos para el traspaso
+      let coincide;
+      if (existente.vin && norm(existente.vin)) coincide = norm(vin) && norm(vin) === norm(existente.vin);
+      else coincide = norm(existente.marca) === norm(marca) && norm(existente.modelo) === norm(modelo) && String(existente.anio) === anio && norm(existente.color) === norm(color);
+      if (!coincide) return res.status(403).json({ error: existente.vin ? 'Esa placa ya está registrada en el taller y el VIN / serial no coincide. Revisa los datos de tu tarjeta de propiedad; si todo está correcto, comunícate con el taller.' : 'Esa placa ya está registrada en el taller y los datos (marca, modelo, año y color) no coinciden. Revísalos o comunícate con el taller.' });
+      if (existente.recepcion && !existente.cerrada) return res.status(409).json({ error: 'Ese vehículo está en el taller con una orden abierta. El traspaso se podrá hacer cuando termine; avisa al taller.' });
+      const anterior = existente.owner;
+      d.vehicles = d.vehicles.map((v) => (v === existente ? { ...v, owner: nombre, ownerAt: ahora, traspasoDe: anterior, traspasoEn: new Date().toISOString(), vin: v.vin || vin || '', tipoVeh: v.tipoVeh || tipoVeh } : v));
+      veh = d.vehicles.find((v) => v.id === existente.id); resultado = 'traspasado';
+    } else {
+      if (vin) {
+        const otroVin = d.vehicles.find((v) => v.vin && norm(v.vin) === norm(vin));
+        if (otroVin) return res.status(409).json({ error: 'Ese VIN / serial ya está registrado en el taller con otra placa. Revisa los datos o comunícate con el taller.' });
+      }
+      const model = (marca + ' ' + modelo + ' ' + anio).trim();
+      veh = { marca, modelo, anio, plate, vin, color, tipoVeh, owner: nombre, activo: true, id: nid(d.vehicles), model, ini: inits(marca + ' ' + modelo), status: 'espera', progress: 0, mech: null, motivo: 'Por definir', cost: 0, recepcion: null, cerrada: false, recepDamages: [], advances: [], registradoPorCliente: true, ownerAt: ahora };
+      d.vehicles = [...d.vehicles, veh];
+    }
+    d.clients = d.clients.map((c) => (c === cli ? { ...c, conVehiculo: true } : c));
+    await guardarEstado(tallerId, d);
+    try {
+      const admins = (await query('SELECT usuario_id FROM taller_admins WHERE taller_id=$1', [tallerId])).rows.map((r) => r.usuario_id);
+      await enviarPushVarios(admins, resultado === 'traspasado' ? '🔁 Vehículo traspasado' : '🚗 Vehículo registrado por un cliente',
+        resultado === 'traspasado' ? nombre + ' reclamó el vehículo ' + plate + ' (antes a nombre de ' + (veh.traspasoDe || '—') + ').' : nombre + ' registró su ' + marca + ' ' + modelo + ' (' + plate + ').');
+    } catch (e) { /* sin push */ }
+    registrar({ req, user: req.user, accion: resultado === 'traspasado' ? 'Traspaso de vehículo a cliente' : 'Cliente registró su vehículo', modulo: 'vehiculos', detalle: plate, taller_id: tallerId });
+    res.json({ ok: true, resultado, vehiculo: veh });
+  } catch (e) { console.error('mi-vehiculo:', e); res.status(500).json({ error: 'No se pudo registrar el vehículo. Inténtalo de nuevo.' }); }
+});
+
 router.get('/:token/info', async (req, res) => {
   const inv = await invitacionValida(req.params.token);
   if (!inv) return res.status(404).json({ error: 'Este enlace de invitación no es válido o ya venció. Pide uno nuevo al taller.' });

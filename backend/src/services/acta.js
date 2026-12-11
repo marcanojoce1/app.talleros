@@ -357,35 +357,45 @@ function generarTrabajoHTML(o = {}) {
   const acta = generarActaHTML(o); // reusa el acta completa
   const avances = o.avances || [];
 
-  const textoSolo = avances.filter((a) => !a.foto && !a.video);
-  const conFoto = avances.filter((a) => a.foto || a.video);
+  const { fmtFH, porcentajeDe } = require('./fechas');
+  const cuando = (a) => (a.at ? fmtFH(a.at) : (a.ago || ''));
+  const lista = avances.filter(Boolean);
+  const conFoto = lista.filter((a) => a.foto || a.video);
+  const pasos = lista.filter((a) => porcentajeDe(a) != null);
+  const textoSolo = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type !== 'recep');
 
-  // Movimientos sin foto — lista compacta, una sola columna.
-  const movimientos = textoSolo.length ? `
+  // 1) Evolución del avance: una sola línea con los porcentajes
+  const evolucion = pasos.length ? `
+      <div class="sec-t">Evolución del avance</div>
+      <div class="evo">${pasos.map((a) => `<div class="chip"><b>${porcentajeDe(a)}%</b><span>${esc(cuando(a))}</span></div>`).join('<div class="flecha">›</div>')}</div>` : '';
+
+  // 2) Registro de movimientos: tabla compacta
+  const tabla = textoSolo.length ? `
+      <div class="sec-t">Registro de movimientos</div>
+      <table class="mov"><thead><tr><th style="width:24%">Fecha y hora</th><th style="width:22%">Quién</th><th>Detalle</th></tr></thead><tbody>
+        ${textoSolo.map((a) => `<tr class="no-split"><td>${esc(cuando(a))}</td><td>${esc(a.m || '')}</td><td>${esc(a.t || 'Avance')}</td></tr>`).join('')}
+      </tbody></table>` : '';
+
+  const resumen = (evolucion || tabla) ? `
     <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
-      <div class="bit-head">TRABAJO REALIZADO — Movimientos</div>
-      <div style="padding:12px">${textoSolo.map((a) => `
-        <div class="bit no-split">
-          <div class="bit-t">${esc(a.t || 'Avance')}</div>
-          <div class="bit-m">${esc(a.m || '')}${a.ago ? ' · ' + esc(a.ago) : ''}</div>
-        </div>`).join('')}</div>
+      <div class="bit-head">TRABAJO REALIZADO — Resumen</div>
+      <div style="padding:12px">${evolucion}${tabla}</div>
     </div>` : '';
 
-  // Fotos: UNA por hoja — así, sin importar qué tan larga sea la descripción o qué
-  // proporción tenga la foto, cada avance vive solo en su propia página. Elimina por
-  // completo el problema de emparejar dos fotos de distinto tamaño en una misma hoja.
-  const celda = (a) => `
+  // 3) Fotos: cuadrícula de 2 columnas; cada foto con fecha, quién la tomó, el avance y su comentario
+  const tarjeta = (a) => `
+        <div class="foto-card no-split">
+          ${a.foto ? `<img src="${esc(a.foto)}" class="bit-foto"/>` : (a.videoThumb ? `<img src="${esc(a.videoThumb)}" class="bit-foto"/>` : '<div class="bit-foto"></div>')}
+          <div class="bit-t">${esc(a.t || 'Avance')}</div>
+          <div class="bit-m">${esc(a.m || '')}${cuando(a) ? ' · ' + esc(cuando(a)) : ''}${a.foto_de ? ' · Foto ' + a.foto_n + ' de ' + a.foto_de : ''}</div>
+          ${a.txt ? `<div class="bit-c">💬 ${esc(a.txt)}</div>` : ''}
+          ${a.video ? `<div class="bit-m">🎥 Video — <a href="${esc(a.video)}">ver aquí</a></div>` : ''}
+        </div>`;
+  const hojasFotos = conFoto.length ? `
     <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
       <div class="bit-head">TRABAJO REALIZADO — Fotos</div>
-      <div class="foto-solo no-split">
-        <div class="bit-t">${esc(a.t || 'Avance')}</div>
-        <div class="bit-m">${esc(a.m || '')}${a.ago ? ' · ' + esc(a.ago) : ''}</div>
-        ${a.foto ? `<img src="${esc(a.foto)}" class="bit-foto"/>` : ''}
-        ${a.video ? `<div style="margin-top:6px">${a.videoThumb ? `<img src="${esc(a.videoThumb)}" class="bit-foto"/>` : ''}<div style="font-size:9px;color:#666;margin-top:2px">🎥 Video — <a href="${esc(a.video)}">ver aquí</a></div></div>` : ''}
-      </div>
-    </div>`;
-
-  const hojasFotos = conFoto.map(celda).join('');
+      <div class="foto-grid">${conFoto.map(tarjeta).join('')}</div>
+    </div>` : '';
 
   const sinNada = (!textoSolo.length && !conFoto.length) ? `
     <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
@@ -394,14 +404,25 @@ function generarTrabajoHTML(o = {}) {
     </div>` : '';
 
   const extra = `
-    ${movimientos}${hojasFotos}${sinNada}
+    ${resumen}${hojasFotos}${sinNada}
     <style>
       .bit-head { background:#111; color:#fff; padding:8px 12px; font-weight:bold; font-size:13px; }
       .bit { border-left: 3px solid #F5B700; padding: 8px 12px; margin-bottom: 12px; background: #fafafa; }
       .bit-t { font-weight: bold; font-size: 13px; }
       .bit-m { color: #666; font-size: 11px; margin-top: 2px; word-wrap: break-word; overflow-wrap: break-word; }
-      .foto-solo { padding:16px; }
-      .bit-foto { display:block; margin:10px auto 0; width:100%; max-width:600px; height:560px; object-fit:contain; background:#f4f4f6; border-radius:6px; }
+      .sec-t { font-weight:bold; font-size:13px; border-bottom:2px solid #F5B700; padding-bottom:3px; margin:6px 0 10px; }
+      .evo { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:14px; }
+      .chip { border:1.5px solid #F5B700; background:#fff8e1; border-radius:8px; padding:5px 10px; text-align:center; min-width:92px; }
+      .chip b { display:block; font-size:15px; } .chip span { font-size:9px; color:#666; }
+      .flecha { color:#F5B700; font-weight:bold; font-size:18px; }
+      table.mov { width:100%; border-collapse:collapse; font-size:11px; margin-bottom:12px; }
+      table.mov th { background:#111; color:#fff; text-align:left; padding:5px 7px; }
+      table.mov td { padding:5px 7px; vertical-align:top; border-bottom:1px solid #e5e7eb; }
+      table.mov tr:nth-child(even) td { background:#f6f7f9; }
+      .foto-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:12px; }
+      .foto-card { border:1px solid #cfd4da; border-radius:6px; padding:6px; }
+      .bit-foto { display:block; width:100%; height:200px; object-fit:contain; background:#f2f4f7; border-radius:4px; margin-bottom:6px; }
+      .bit-c { font-style:italic; font-size:11.5px; margin-top:4px; color:#1f2937; }
     </style>`;
 
   // Insertar la bitácora antes de cerrar el body

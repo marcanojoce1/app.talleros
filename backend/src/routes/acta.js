@@ -142,16 +142,37 @@ function _expandirFotos(avs) {
   const out = [];
   (avs || []).forEach((a) => {
     const fs = Array.isArray(a.fotos) && a.fotos.length ? a.fotos : (a.foto ? [a.foto] : []);
-    if (fs.length <= 1) { out.push(a); return; }
-    fs.forEach((u, i) => out.push({ ...a, foto: u, fotos: undefined, t: (a.t || 'Avance') + ' (foto ' + (i + 1) + ' de ' + fs.length + ')', video: i === 0 ? a.video : undefined, videoThumb: i === 0 ? a.videoThumb : undefined }));
+    const txts = Array.isArray(a.fotosTxt) ? a.fotosTxt : [];
+    if (fs.length <= 1) { out.push(fs.length ? { ...a, foto: fs[0], txt: txts[0] || a.txt || '' } : a); return; }
+    fs.forEach((u, i) => out.push({ ...a, foto: u, fotos: undefined, txt: txts[i] || '', foto_n: i + 1, foto_de: fs.length, video: i === 0 ? a.video : undefined, videoThumb: i === 0 ? a.videoThumb : undefined }));
   });
   return out;
+}
+// Para el PDF: las fotos que están en la nube (https) se descargan y se incrustan; si no, no salen en el PDF.
+async function _incrustarFotosAvances(avs) {
+  const lista = (avs || []).filter((a) => a && typeof a.foto === 'string' && /^https?:\/\//i.test(a.foto));
+  for (let i = 0; i < lista.length; i += 4) {
+    await Promise.all(lista.slice(i, i + 4).map(async (a) => {
+      try {
+        const r = await fetch(a.foto, { signal: AbortSignal.timeout(10000) });
+        if (!r.ok) return;
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 6 * 1024 * 1024) return;
+        const tipo = (r.headers.get('content-type') || 'image/jpeg').split(';')[0];
+        a.foto = `data:${tipo};base64,${buf.toString('base64')}`;
+      } catch (e) { /* queda el enlace */ }
+    }));
+  }
+  return avs;
 }
 function _servicios(hist, precioBase, veh) {
   const mats = (hist && hist.materiales) || [];
   const base = hist && hist.servicios && hist.servicios.length ? hist.servicios
     : [{ desc: (veh.recepcion && veh.recepcion.trabajo) || veh.motivo || '', precio: hist && hist.montoServicio != null ? hist.montoServicio : precioBase }];
-  const filas = [...base, ...mats.map((m) => ({ desc: 'Repuesto / material: ' + (m.nombre || '') + (m.cant && +m.cant > 1 ? ' x' + m.cant : ''), precio: (+m.precio || 0) * (+m.cant || 1) }))];
+  // Si el repuesto lo trajo el cliente no lleva precio: solo el detalle y la cantidad.
+  const filas = [...base, ...mats.map((m) => (m.delCliente
+    ? { desc: 'Repuesto suministrado por el cliente: ' + (m.nombre || '') + (m.cant && +m.cant > 1 ? ' x' + m.cant : ''), precio: '' }
+    : { desc: 'Repuesto / material: ' + (m.nombre || '') + (m.cant && +m.cant > 1 ? ' x' + m.cant : ''), precio: (+m.precio || 0) * (+m.cant || 1) }))];
   if (hist && mats.length && +hist.total) filas.push({ desc: 'TOTAL (servicio + materiales)', precio: +hist.total });
   return filas;
 }
@@ -248,6 +269,7 @@ router.get('/trabajo/:tallerId/:vehId', async (req, res) => {
     };
     if (req.query.formato === 'pdf') {
       try {
+        await _incrustarFotosAvances(datosTrabajo.avances);
         const buffer = await generarTrabajoPDF(datosTrabajo);
         console.log('[pdf] Trabajo generado con exito, tamaño:', buffer.length, 'bytes');
         res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="trabajo.pdf"').send(buffer);

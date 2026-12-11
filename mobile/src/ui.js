@@ -286,7 +286,7 @@ export function FirmaVista({ trazos, alto = 70 }) {
 }
 
 /* ================= DESLIZADOR DE AVANCE (0-100%) ================= */
-export function ProgressSlider({ value, onChange, onComplete, quick = true }) {
+export function ProgressSlider({ value, onChange, onComplete, quick = true, min = 0 }) {
   const [w, setW] = useState(0);
   const pct = Math.max(0, Math.min(100, value || 0));
   const wRef = useRef(0);
@@ -295,7 +295,8 @@ export function ProgressSlider({ value, onChange, onComplete, quick = true }) {
   const cbs = useRef({});
   cbs.current = { onChange, onComplete };
   vRef.current = pct;
-  const aplicar = (v) => { const x = Math.round(Math.max(0, Math.min(100, v))); vRef.current = x; if (cbs.current.onChange) cbs.current.onChange(x); };
+  const piso = Math.max(0, Math.min(100, min || 0)); // el avance nunca puede bajar del valor ya guardado
+  const aplicar = (v) => { const x = Math.round(Math.max(piso, Math.min(100, v))); vRef.current = x; if (cbs.current.onChange) cbs.current.onChange(x); };
   const terminar = () => { if (cbs.current.onComplete) cbs.current.onComplete(vRef.current); };
   const pan = useRef(
     PanResponder.create({
@@ -318,7 +319,7 @@ export function ProgressSlider({ value, onChange, onComplete, quick = true }) {
       </View>
       {quick ? (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-          {[25, 50, 75, 100].map((p) => (
+          {[25, 50, 75, 100].filter((p) => p > piso).map((p) => (
             <TouchableOpacity key={p} style={d.qbtn} onPress={() => { aplicar(p); terminar(); }}><Text style={d.qbtnT}>{p}%</Text></TouchableOpacity>
           ))}
         </View>

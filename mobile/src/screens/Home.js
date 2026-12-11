@@ -9,6 +9,7 @@ import { compartirActaPDF, abrirEnNavegador, urlDocumento, subirMedia } from '..
 import { HistorialVehiculo, normPlaca } from '../historial';
 import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calendario, ModalKB, VisorFoto, fmtFH } from '../ui';
 import { useTema } from '../theme';
+import { ModalMiVehiculo, PreguntaVehiculo } from '../VehiculoCliente';
 
 // El cliente solo ve los avances aprobados: los que el técnico dejó pendientes de revisión no se muestran hasta que el administrador los notifique.
 // El cliente solo ve lo que el técnico o el administrador le NOTIFICÓ de forma explícita.
@@ -108,6 +109,9 @@ export default function HomeScreen({ navigation, route }) {
   const [fotoAmpliada, setFotoAmpliada] = useState(null);
   const [histPlaca, setHistPlaca] = useState(null);
   const [detOculto, setDetOculto] = useState({});
+  const [vehModal, setVehModal] = useState(false);      // cliente: formulario para registrar su vehículo
+  const [vehPregunta, setVehPregunta] = useState(false);  // cliente: pregunta inicial "¿deseas registrar tu vehículo?"
+  const [avDetalle, setAvDetalle] = useState({}); // cliente: por vehículo, ¿ver todos los avances o solo el último?
   const [sosOpen, setSosOpen] = useState(false);
   const [sosVeh, setSosVeh] = useState(null);
   const [sosDesc, setSosDesc] = useState('');
@@ -163,6 +167,20 @@ export default function HomeScreen({ navigation, route }) {
       setData(d || {});
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }, [taller, esTécnico]);
+  // Cliente recién registrado y sin vehículos: se le pregunta UNA vez si desea registrarlo (luego queda "Mis vehículos → Agregar")
+  useEffect(() => {
+    if (me.rol !== 'cliente' || !data || !data.vehicles || !me.id) return;
+    if ((data.vehicles || []).some((v) => (v.owner || '') === me.nombre)) return;
+    let vivo = true;
+    AsyncStorage.getItem('t_pregveh_' + me.id).then((x) => { if (vivo && !x) setVehPregunta(true); }).catch(() => {});
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data && data.vehicles && data.vehicles.length, me && me.id]);
+  const cerrarPregunta = (registrar) => {
+    setVehPregunta(false);
+    if (me && me.id) AsyncStorage.setItem('t_pregveh_' + me.id, '1').catch(() => {});
+    if (registrar) setVehModal(true);
+  };
   const cargarManual = async () => { setRefrescando(true); try { await cargar(); } finally { setRefrescando(false); } };
   useEffect(() => { cargar(); }, [cargar]);
   // Refresco automático cada 20 s: así se ven los cambios de otros (admin, técnico) sin tener que reabrir la app.
@@ -593,13 +611,15 @@ export default function HomeScreen({ navigation, route }) {
                 <Text style={s.cardH}>Técnico asignado</Text>
                 <Text style={s.cardTxt}>{v.mech || 'Por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}{v.motivo ? ' · ' + v.motivo : ''}</Text>
 
-                <Text style={[s.cardH, { marginTop: 16 }]}>Avisos del taller</Text>
+                <Text style={[s.cardH, { marginTop: 16 }]}>{avDetalle[v.id] ? 'Avisos del taller' : 'Último aviso del taller'}</Text>
                 {(() => {
                   const avsCli = (v.advances || []).map((a, k) => ({ a, k })).filter(({ a }) => avVisibleCliente(a));
                   if (!avsCli.length) return <Text style={s.muted}>Por ahora no hay avisos. Cuando el taller te notifique un avance, aparecerá aquí.</Text>;
                   // Lo más nuevo SIEMPRE arriba (por fecha; si no hay fecha, por orden de llegada)
                   const ordenados = [...avsCli].sort((x, y) => ((y.a.at || 0) - (x.a.at || 0)) || (y.k - x.k));
-                  return ordenados.map(({ a, k }, pos) => {
+                  const todos = !!avDetalle[v.id];
+                  const lista = todos ? ordenados : ordenados.slice(0, 1);
+                  const filas = lista.map(({ a, k }, pos) => {
                     const clave = v.id + '-' + k;
                     const pendResp = a.type === 'atencion' && !a.respondido;
                     const fotos = fotosDe(a);
@@ -649,6 +669,16 @@ export default function HomeScreen({ navigation, route }) {
                       </View>
                     );
                   });
+                  return (
+                    <View>
+                      {filas}
+                      {ordenados.length > 1 ? (
+                        <TouchableOpacity onPress={() => setAvDetalle({ ...avDetalle, [v.id]: !todos })} activeOpacity={0.85} style={{ marginTop: 10, backgroundColor: '#f1f4f8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
+                          <Text style={{ fontWeight: '800', color: '#1D4ED8', fontSize: 13.5 }}>{todos ? '▴ Ocultar el detalle' : '📋 Ver detalle de los avances (' + ordenados.length + ')'}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  );
                 })()}
               </View>}
 
@@ -678,6 +708,23 @@ export default function HomeScreen({ navigation, route }) {
             </View>
           );
         }) : <Text style={s.muted}>No tienes vehículos en el taller ahora mismo.</Text>}
+
+        {/* Mis vehículos registrados: el cliente puede agregar los suyos (varios) cuando quiera */}
+        <Text style={[s.secTitle, { marginTop: 18 }]}>Mis vehículos registrados</Text>
+        {misVehiculos.length ? misVehiculos.map((v) => (
+          <View key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 12, padding: 12, marginTop: 8, borderWidth: 1, borderColor: '#eceff3' }}>
+            <Text style={{ fontSize: 24 }}>🚗</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '800', fontSize: 14, color: '#16191d' }}>{v.model || ((v.marca || '') + ' ' + (v.modelo || ''))}</Text>
+              <Text style={{ fontSize: 12, color: '#6b7480', marginTop: 2 }}>{v.plate}{v.color ? ' · ' + v.color : ''}{v.tipoVeh ? ' · ' + v.tipoVeh : ''}</Text>
+            </View>
+          </View>
+        )) : <Text style={s.muted}>Aún no has registrado ningún vehículo.</Text>}
+        <TouchableOpacity onPress={() => setVehModal(true)} style={{ backgroundColor: '#F5B700', borderRadius: 12, padding: 13, marginTop: 10 }}>
+          <Text style={{ textAlign: 'center', fontWeight: '900', fontSize: 14, color: '#16191d' }}>➕ Agregar vehículo</Text>
+        </TouchableOpacity>
+        <PreguntaVehiculo visible={vehPregunta} onSi={() => cerrarPregunta(true)} onNo={() => cerrarPregunta(false)} />
+        <ModalMiVehiculo visible={vehModal} marcas={data && data.config && data.config.marcas} onClose={() => setVehModal(false)} onSaved={() => { setVehModal(false); cargar(); }} />
 
         {/* Historial */}
         <Text style={[s.secTitle, { marginTop: 18 }]}>Mi historial</Text>
@@ -998,6 +1045,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
   const [fotoZoomTC, setFotoZoomTC] = useState(null);
   const [adicional, setAdicional] = useState(false);
   const [histVehOpen, setHistVehOpen] = useState(false);
+  const [verTodosAv, setVerTodosAv] = useState(false); // historial del trabajo: solo el último avance, con botón para ver el detalle
   const [reporteOpen, setReporteOpen] = useState(false);
   const [editAv, setEditAv] = useState(null); // { id, t, fotos:[{url,txt}], nuevas:[{uri,txt}] }
   const [guardandoEdit, setGuardandoEdit] = useState(false);
@@ -1144,7 +1192,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
 
   // Al soltar la línea de avance se guarda el porcentaje (sin avisar al cliente).
   const confirmarProgreso = (val) => {
-    if (val === (v.progress || 0)) return;
+    if (val <= (v.progress || 0)) return; // nunca retrocede
     const cambios = { progress: val };
     if (val > 0 && (!v.status || v.status === 'espera' || v.status === 'reprog')) cambios.status = 'rep';
     aplicar(cambios, { t: '📊 Avance del trabajo: ' + val + '%', m: (me && (me.nombre || me.n)) || v.mech || 'Taller', type: 'estado', ago: 'ahora' }, { text: '🔧 Tu ' + v.model + ' va al ' + val + '% de avance' });
@@ -1346,7 +1394,7 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
           ) : enGestion ? (
             <View style={s.ctrlBox2}>
               <Text style={s.ctrlH}>Avance del trabajo: {prog}%</Text>
-              <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} />
+              <ProgressSlider value={prog} onChange={setProg} onComplete={confirmarProgreso} quick={false} min={v.progress || 0} />
               {!adicional ? (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                   <TouchableOpacity style={[s.ctrlBtn, { backgroundColor: '#FFF6E5', borderColor: '#F3C76B' }]} onPress={() => setAdicional(true)} activeOpacity={0.8}>
@@ -1419,8 +1467,8 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
 
           {(v.advances || []).length ? (
             <>
-              <Text style={[s.cardH, { marginTop: 18 }]}>Historial del trabajo</Text>
-              {[...(v.advances || [])].reverse().map((a, k) => {
+              <Text style={[s.cardH, { marginTop: 18 }]}>{verTodosAv ? 'Historial del trabajo' : 'Último avance'}</Text>
+              {[...(v.advances || [])].reverse().slice(0, verTodosAv ? 1000 : 1).map((a, k) => {
                 const real = (v.advances || []).length - 1 - k;
                 const pend = !['recep', 'term', 'estado'].includes(a.type) && a.notificadoCliente !== true;
                 const fts = fotosDe(a);
@@ -1459,6 +1507,11 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
                 </View>
                 );
               })}
+              {(v.advances || []).length > 1 ? (
+                <TouchableOpacity onPress={() => setVerTodosAv(!verTodosAv)} activeOpacity={0.85} style={{ marginTop: 10, alignSelf: 'stretch', backgroundColor: '#f1f4f8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
+                  <Text style={{ fontWeight: '800', color: '#1D4ED8', fontSize: 13.5 }}>{verTodosAv ? '▴ Ocultar el detalle' : '📋 Ver detalle de los avances (' + (v.advances || []).length + ')'}</Text>
+                </TouchableOpacity>
+              ) : null}
             </>
           ) : null}
 

@@ -180,15 +180,18 @@ function dibujarActa(doc, o) {
   }
 
   // --- Servicios / Autorización ---
-  const hServ = Math.max(70, 24 + Math.min((o.servicios || []).length, 14) * 12);
+  // Cada servicio puede ocupar 1 o más renglones (ej. "Repuesto suministrado por el cliente: ...")
+  doc.font('Helvetica').fontSize(8);
+  const alturasServ = (o.servicios || []).slice(0, 14).map((sv) => Math.max(12, doc.heightOfString(limpiarTexto(String((sv && sv.desc) || '')), { width: wMid - 70 }) + 3));
+  const hServ = Math.max(70, 24 + alturasServ.reduce((x, h) => x + h, 0));
   seccion('servicios-autorizacion', () => {
     caja(doc, M, y, wMid, hServ, 'Servicios Solicitados');
     const servicios = o.servicios || [];
     let sy = y + 20;
-    servicios.slice(0, 14).forEach((s) => {
-      doc.font('Helvetica').fontSize(8).fillColor('#111').text(String((s && s.desc) || ''), M + 6, sy, { width: wMid - 70 });
+    servicios.slice(0, 14).forEach((s, k) => {
+      doc.font('Helvetica').fontSize(8).fillColor('#111').text(limpiarTexto(String((s && s.desc) || '')), M + 6, sy, { width: wMid - 70 });
       doc.text(s && s.precio ? mon + ' ' + Number(s.precio).toLocaleString('es-VE') : '', M + wMid - 60, sy, { width: 54, align: 'right' });
-      sy += 12;
+      sy += alturasServ[k] || 12;
     });
     caja(doc, M + wMid, y, wMid, hServ, 'Autorizacion');
     doc.font('Helvetica').fontSize(6.5).fillColor('#333').text('Estoy de acuerdo con las condiciones de servicio y autorizo la reparacion con el material necesario.', M + wMid + 6, y + 18, { width: wMid - 12 });
@@ -224,71 +227,131 @@ function dibujarActa(doc, o) {
   });
 }
 
-// Dibuja la hoja de "Trabajo realizado": bitácora en UNA sola columna, un avance
-// debajo del otro (igual al formato original que funcionaba bien) — cada tarjeta
-// mide su propio texto antes de ubicar la foto, así que nunca se superponen, y si
-// una tarjeta no cabe en lo que queda de hoja, pasa completa a la siguiente.
+// Dibuja las hojas de "Trabajo realizado" (nuevo diseño):
+//  1) Evolución del avance: una sola línea con los porcentajes (10% > 40% > 100%) y su fecha.
+//  2) Registro de movimientos: tabla compacta (fecha y hora, quién, detalle) — sin fotos.
+//  3) Fotos del trabajo: cuadrícula de 2 columnas, cada foto con fecha, quién la tomó,
+//     el avance y el COMENTARIO que el técnico escribió sobre esa foto.
+const { fmtFH, porcentajeDe } = require('./fechas');
 function dibujarBitacora(doc, avances, orden, veh) {
-  const ENCABEZADO_H = 16;
-  const wTexto = PAGE_W - 2 * M - 20;
-  const FOTO_H = 320; // alto de foto, igual al formato original
+  const ENC_H = 16;
+  const ANCHO = PAGE_W - 2 * M;
+  let y;
 
-  function encabezadoHoja() {
-    doc.rect(M, M, PAGE_W - 2 * M, ENCABEZADO_H).fill('#111');
-    doc.fillColor('#fff').font('Helvetica-Bold').fontSize(9).text('TRABAJO REALIZADO \u2014 Bit\u00e1cora del t\u00e9cnico', M + 6, M + 4);
+  function hoja(titulo) {
+    doc.addPage({ size: 'A4', margin: 0 });
+    doc.rect(M, M, ANCHO, ENC_H).fill('#111');
+    doc.fillColor('#fff').font('Helvetica-Bold').fontSize(9).text(limpiarTexto(titulo || 'TRABAJO REALIZADO'), M + 6, M + 4);
     doc.fillColor('#111');
+    y = M + ENC_H + 12;
   }
-
-  function medir(a) {
-    doc.font('Helvetica-Bold').fontSize(10);
-    const hT = doc.heightOfString(limpiarTexto(a.t || 'Avance'), { width: wTexto });
-    doc.font('Helvetica').fontSize(8);
-    const hD = doc.heightOfString(limpiarTexto((a.m || '') + (a.ago ? ' - ' + a.ago : '')), { width: wTexto });
-    return { hT, hD };
+  function seccion(titulo) {
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#111').text(limpiarTexto(titulo), M, y);
+    y += 15;
+    doc.moveTo(M, y - 3).lineTo(M + ANCHO, y - 3).lineWidth(0.6).strokeColor('#F5B700').stroke();
+    y += 2;
   }
+  const quien = (a) => limpiarTexto(a.m || '');
+  const cuando = (a) => (a.at ? fmtFH(a.at) : limpiarTexto(a.ago || ''));
 
-  doc.addPage({ size: 'A4', margin: 0 });
-  encabezadoHoja();
-  let y = M + ENCABEZADO_H + 12;
+  const lista = (avances || []).filter(Boolean);
+  const conFoto = lista.filter((a) => a.foto || a.video);
+  const pasos = lista.filter((a) => porcentajeDe(a) != null);
+  const movs = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type !== 'recep');
 
-  if (!avances.length) {
+  hoja('TRABAJO REALIZADO - Resumen');
+  if (!lista.length) {
     doc.font('Helvetica').fontSize(9).fillColor('#888').text('Sin avances registrados.', M + 10, y);
     return;
   }
 
-  avances.forEach((a) => {
-    const { hT, hD } = medir(a);
-    const tieneFoto = !!(a.foto || a.video);
-    const baseTxt = 8 + hT + 4 + hD + 8; // alto del bloque de texto (título + descripción + márgenes)
-    const alturaTarjeta = baseTxt + (tieneFoto ? FOTO_H + 10 : 4);
+  // 1) Evolución del avance
+  if (pasos.length) {
+    seccion('Evolución del avance');
+    const chipW = 96, chipH = 34, gap = 14;
+    const porFila = Math.max(1, Math.floor((ANCHO + gap) / (chipW + gap)));
+    pasos.forEach((a, k) => {
+      const col = k % porFila;
+      if (col === 0 && k > 0) y += chipH + 10;
+      const x = M + col * (chipW + gap);
+      doc.roundedRect(x, y, chipW, chipH, 6).fillAndStroke('#fff8e1', '#F5B700');
+      doc.font('Helvetica-Bold').fontSize(12).fillColor('#111').text(porcentajeDe(a) + '%', x, y + 4, { width: chipW, align: 'center' });
+      doc.font('Helvetica').fontSize(6.8).fillColor('#666').text(cuando(a), x + 2, y + 21, { width: chipW - 4, align: 'center' });
+      if (col < porFila - 1 && k < pasos.length - 1) doc.font('Helvetica-Bold').fontSize(11).fillColor('#F5B700').text('>', x + chipW + 3, y + 10, { width: gap - 4, align: 'center' });
+    });
+    y += chipH + 16;
+  }
 
-    // Si la tarjeta no cabe en lo que queda de esta hoja, pasa completa a la siguiente.
-    if (y + alturaTarjeta > PAGE_H - M && y > M + ENCABEZADO_H + 12) {
-      doc.addPage({ size: 'A4', margin: 0 });
-      encabezadoHoja();
-      y = M + ENCABEZADO_H + 12;
-    }
+  // 2) Registro de movimientos (tabla)
+  if (movs.length) {
+    const cF = 92, cQ = 100, cD = ANCHO - cF - cQ;
+    const cabecera = () => {
+      doc.rect(M, y, ANCHO, 15).fill('#111');
+      doc.fillColor('#fff').font('Helvetica-Bold').fontSize(8);
+      doc.text('Fecha y hora', M + 5, y + 4, { width: cF - 6 });
+      doc.text('Quién', M + cF + 5, y + 4, { width: cQ - 6 });
+      doc.text('Detalle', M + cF + cQ + 5, y + 4, { width: cD - 10 });
+      doc.fillColor('#111'); y += 15;
+    };
+    if (y > PAGE_H - M - 80) hoja('TRABAJO REALIZADO - Movimientos');
+    seccion('Registro de movimientos');
+    cabecera();
+    movs.forEach((a, k) => {
+      doc.font('Helvetica').fontSize(8.5);
+      const det = limpiarTexto(a.t || 'Avance');
+      const h = Math.max(16, doc.heightOfString(det, { width: cD - 10 }) + 8, doc.heightOfString(quien(a), { width: cQ - 8 }) + 8);
+      if (y + h > PAGE_H - M) { hoja('TRABAJO REALIZADO - Movimientos'); cabecera(); }
+      if (k % 2 === 0) doc.rect(M, y, ANCHO, h).fill('#f6f7f9');
+      doc.fillColor('#333').font('Helvetica').fontSize(8).text(cuando(a), M + 5, y + 4, { width: cF - 8 });
+      doc.fillColor('#333').text(quien(a), M + cF + 5, y + 4, { width: cQ - 8 });
+      doc.fillColor('#111').fontSize(8.5).text(det, M + cF + cQ + 5, y + 4, { width: cD - 10 });
+      y += h;
+    });
+    doc.rect(M, y - 0.5, ANCHO, 0.5).fill('#ccc');
+    y += 14;
+  }
 
-    doc.rect(M, y, 3, alturaTarjeta - 6).fill('#F5B700');
-    doc.font('Helvetica-Bold').fontSize(10).fillColor('#111').text(limpiarTexto(a.t || 'Avance'), M + 14, y + 4, { width: wTexto });
-    doc.font('Helvetica').fontSize(8).fillColor('#666').text(limpiarTexto((a.m || '') + (a.ago ? ' - ' + a.ago : '')), M + 14, y + 4 + hT + 4, { width: wTexto });
-
-    if (tieneFoto) {
-      const fotoY = y + baseTxt;
+  // 3) Fotos en cuadrícula de 2 columnas
+  if (conFoto.length) {
+    if (y > PAGE_H - M - 240) hoja('TRABAJO REALIZADO - Fotos'); else seccion('Fotos del trabajo');
+    if (y === M + ENC_H + 12) seccion('Fotos del trabajo');
+    const GAP = 12, CW = (ANCHO - GAP) / 2, FH = 170, PAD = 6;
+    const medirTarjeta = (a) => {
+      const wT = CW - 2 * PAD;
+      const titulo = limpiarTexto(a.t || 'Avance');
+      const meta = [quien(a), cuando(a), a.foto_de ? 'Foto ' + a.foto_n + ' de ' + a.foto_de : ''].filter(Boolean).join(' - ');
+      const com = a.txt ? 'Comentario: ' + limpiarTexto(a.txt) : '';
+      doc.font('Helvetica-Bold').fontSize(9);
+      const hT = doc.heightOfString(titulo, { width: wT });
+      doc.font('Helvetica').fontSize(7.5);
+      const hM = meta ? doc.heightOfString(meta, { width: wT }) : 0;
+      doc.font('Helvetica-Oblique').fontSize(8.5);
+      const hC = com ? doc.heightOfString(com, { width: wT }) : 0;
+      return { titulo, meta, com, wT, hT, hM, hC, alto: PAD + FH + 6 + hT + 2 + hM + (hC ? 4 + hC : 0) + PAD };
+    };
+    const dibujar = (a, m, x, y0) => {
+      doc.roundedRect(x, y0, CW, m.alto, 5).lineWidth(0.7).strokeColor('#cfd4da').stroke();
+      const fx = x + PAD, fy = y0 + PAD;
       const buf = bufferDeBase64(a.foto) || bufferDeBase64(a.videoThumb);
-      if (buf) {
-        try { doc.image(buf, M + 14, fotoY, { fit: [wTexto, FOTO_H], align: 'left', valign: 'top' }); } catch (e) {}
-      } else if (a.foto && a.foto.startsWith('http')) {
-        doc.font('Helvetica').fontSize(7).fillColor('#999').text('(foto alojada externamente, no se pudo incrustar)', M + 14, fotoY, { width: wTexto });
-      } else if (a.video) {
-        doc.rect(M + 14, fotoY, wTexto, FOTO_H).fillAndStroke('#f2f4f7', '#ccc');
-        doc.fillColor('#666').font('Helvetica').fontSize(9).text('Video', M + 14, fotoY + FOTO_H / 2 - 5, { width: wTexto, align: 'center' });
-      }
-      if (a.video) doc.font('Helvetica').fontSize(7).fillColor('#666').text('Video adjunto - ver desde la app', M + 14, fotoY + FOTO_H + 4, { width: wTexto });
+      doc.rect(fx, fy, m.wT, FH).fill('#f2f4f7');
+      if (buf) { try { doc.image(buf, fx, fy, { fit: [m.wT, FH], align: 'center', valign: 'center' }); } catch (e) {} }
+      else if (a.video) doc.fillColor('#666').font('Helvetica').fontSize(9).text('Video - ver desde la app', fx, fy + FH / 2 - 5, { width: m.wT, align: 'center' });
+      else doc.fillColor('#999').font('Helvetica').fontSize(7).text('(foto no disponible)', fx, fy + FH / 2 - 4, { width: m.wT, align: 'center' });
+      let ty = fy + FH + 6;
+      doc.fillColor('#111').font('Helvetica-Bold').fontSize(9).text(m.titulo, fx, ty, { width: m.wT }); ty += m.hT + 2;
+      if (m.meta) { doc.fillColor('#666').font('Helvetica').fontSize(7.5).text(m.meta, fx, ty, { width: m.wT }); ty += m.hM; }
+      if (m.com) { doc.fillColor('#1f2937').font('Helvetica-Oblique').fontSize(8.5).text(m.com, fx, ty + 4, { width: m.wT }); }
+      doc.fillColor('#111');
+    };
+    for (let k = 0; k < conFoto.length; k += 2) {
+      const par = [conFoto[k], conFoto[k + 1]].filter(Boolean);
+      const ms = par.map(medirTarjeta);
+      const alto = Math.max(...ms.map((m) => m.alto));
+      if (y + alto > PAGE_H - M) { hoja('TRABAJO REALIZADO - Fotos'); }
+      par.forEach((a, c) => dibujar(a, { ...ms[c], alto }, M + c * (CW + GAP), y));
+      y += alto + 10;
     }
-
-    y += alturaTarjeta + 8;
-  });
+  }
 }
 
 function generarActaPDF(o) {

@@ -142,6 +142,12 @@ function fusionarVehiculo(actualV, entranteV) {
     });
     merged.advances = base;
   }
+  // El avance del trabajo NUNCA retrocede dentro de la misma orden (el cliente no debe ver 80% y luego 50%).
+  if (Number(entranteV.progress) < Number(actualV.progress || 0)) {
+    merged.progress = actualV.progress; merged.progressAt = actualV.progressAt || merged.progressAt;
+  }
+  // Traspaso de dueño hecho por el propio cliente: si el servidor tiene un traspaso más reciente, no lo pisa una copia vieja.
+  if ((actualV.ownerAt || 0) > (entranteV.ownerAt || 0)) { merged.owner = actualV.owner; merged.ownerAt = actualV.ownerAt; if (actualV.traspasoDe !== undefined) merged.traspasoDe = actualV.traspasoDe; }
   // El porcentaje de avance lo decide el cambio más reciente (progressAt), no quien guarde último con datos viejos.
   if ((actualV.progressAt || 0) > (entranteV.progressAt || 0)) {
     merged.progress = actualV.progress; merged.progressAt = actualV.progressAt;

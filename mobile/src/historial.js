@@ -95,7 +95,7 @@ export function HistorialVehiculo({ visible, onClose, placa, history, vehicles, 
 
               {(sel.materiales || []).length ? <Text style={st.sec}>Repuestos y materiales</Text> : null}
               {(sel.materiales || []).map((m, i) => (
-                <View key={i} style={st.fila}><Text style={{ flex: 1, fontSize: 12.5 }}>{m.nombre}{(+m.cant || 1) > 1 ? ' x' + m.cant : ''}</Text><Text style={{ fontWeight: '700', fontSize: 12.5 }}>{mon(cur, (+m.precio || 0) * (+m.cant || 1))}</Text></View>
+                <View key={i} style={st.fila}><Text style={{ flex: 1, fontSize: 12.5 }}>{m.nombre}{(+m.cant || 1) > 1 ? ' x' + m.cant : ''}</Text>{m.delCliente ? <Text style={{ fontWeight: '700', fontSize: 11.5, color: '#2563EB' }}>Suministrado por el cliente</Text> : <Text style={{ fontWeight: '700', fontSize: 12.5 }}>{mon(cur, (+m.precio || 0) * (+m.cant || 1))}</Text>}</View>
               ))}
 
               {sel._tipo === 'hist' ? (
