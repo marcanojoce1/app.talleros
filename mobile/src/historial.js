@@ -5,12 +5,12 @@ import { compartirActaPDF, abrirEnNavegador } from './acta';
 export const normPlaca = (p) => String(p || '').replace(/[\s-]/g, '').toUpperCase();
 
 // Todas las visitas de un vehículo (por placa): los trabajos ya cobrados (más reciente primero)
-// y, si existe, el trabajo que sigue abierto ahora mismo.
+// y, si existe, el trabajo ya TERMINADO que espera cobro (mientras está en reparación todavía no aparece; al cobrar pasa a ser un trabajo cobrado).
 export function visitasDeVehiculo(placa, history, vehicles) {
   const np = normPlaca(placa);
   if (!np) return [];
   const cerradas = (history || []).filter((h) => normPlaca(h.placa) === np).map((h) => ({ ...h, _tipo: 'hist' }));
-  const abiertos = (vehicles || []).filter((v) => normPlaca(v.plate) === np && !v.cerrada && v.recepcion).map((v) => ({
+  const abiertos = (vehicles || []).filter((v) => normPlaca(v.plate) === np && !v.cerrada && v.recepcion && v.status === 'term').map((v) => ({
     id: 'abierto-' + v.id, vehId: v.id, _tipo: 'abierto', fecha: (v.recepcion && v.recepcion.fecha) || '', cliente: v.owner, veh: v.model, placa: v.plate,
     trabajo: v.motivo || (v.recepcion && v.recepcion.trabajo) || '', mech: v.mech || '—', mechsExtra: v.mechsExtra || [], advances: v.advances || [],
     recepcion: v.recepcion, damages: v.recepDamages || [], numOrden: v.numOrden, ingreso: v.ingreso,
@@ -51,7 +51,7 @@ export function HistorialVehiculo({ visible, onClose, placa, history, vehicles, 
                 <TouchableOpacity key={String(x.id) + i} style={st.visita} activeOpacity={0.75} onPress={() => setSel(x)}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <Text style={st.vf}>📅 {x.fecha || '—'}{x.numOrden ? ' · OS' + String(x.numOrden).padStart(4, '0') : ''}</Text>
-                    {x._tipo === 'abierto' ? <Text style={st.enCurso}>En curso</Text> : <Text style={st.vt}>{mon(cur, x.total || x.costo)}</Text>}
+                    {x._tipo === 'abierto' ? <Text style={st.enCurso}>Terminado · por cobrar</Text> : <Text style={st.vt}>{mon(cur, x.total || x.costo)}</Text>}
                   </View>
                   <Text style={st.vtrab}>🔧 {x.trabajo || 'Sin descripción'}</Text>
                   <Text style={st.muted}>Mecánico: {x.mech || '—'}{(x.mechsExtra || []).length ? ' + ' + x.mechsExtra.join(', ') : ''}</Text>

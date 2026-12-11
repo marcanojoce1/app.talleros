@@ -18,6 +18,9 @@ module.exports = function withGradleMemoria(config) {
   });
   config = withAppBuildGradle(config, (cfg) => {
     let g = cfg.modResults.contents;
+    // R8 con optimización completa (lo que pide Google Play): el archivo por defecto de Android "proguard-android.txt"
+    // trae -dontoptimize (solo reduce/ofusca); "proguard-android-optimize.txt" sí optimiza código y mejora memoria/rendimiento.
+    g = g.replace(/getDefaultProguardFile\((['"])proguard-android\.txt\1\)/g, 'getDefaultProguardFile("proguard-android-optimize.txt")');
     if (!g.includes('checkReleaseBuilds')) {
       g = g.replace(/^android \{/m, 'android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }');
     }
