@@ -119,10 +119,10 @@ function fusionarPorId(actual, entrante, fusionarItem) {
 const PCT_RE = /Avance del trabajo:\s*(\d+)\s*%/i;
 function colapsarProgreso(advs) {
   if (!Array.isArray(advs)) return advs;
-  let mejor = -1, mejorPct = -1;
+  let mejor = -1, mejorAt = -1;
   advs.forEach((a, i) => {
-    const m = a && a.type === 'estado' && typeof a.t === 'string' ? a.t.match(PCT_RE) : null;
-    if (m && +m[1] >= mejorPct) { mejorPct = +m[1]; mejor = i; }
+    const esPct = a && a.type === 'estado' && typeof a.t === 'string' && PCT_RE.test(a.t);
+    if (esPct && (+a.at || 0) >= mejorAt) { mejorAt = +a.at || 0; mejor = i; } // gana el más reciente (por fecha; si empatan, el último)
   });
   if (mejor < 0) return advs;
   return advs.filter((a, i) => i === mejor || !(a && a.type === 'estado' && typeof a.t === 'string' && PCT_RE.test(a.t)));
@@ -155,7 +155,7 @@ function fusionarVehiculo(actualV, entranteV) {
     merged.advances = colapsarProgreso(base);
   }
   // El avance del trabajo NUNCA retrocede dentro de la misma orden (el cliente no debe ver 80% y luego 50%).
-  if (Number(entranteV.progress) < Number(actualV.progress || 0)) {
+  if (Number(entranteV.progress) < Number(actualV.progress || 0) && !((entranteV.retroAt || 0) > (actualV.retroAt || 0))) { // (el super administrador puede retroceder: retroAt)
     merged.progress = actualV.progress; merged.progressAt = actualV.progressAt || merged.progressAt;
   }
   // Traspaso de dueño hecho por el propio cliente: si el servidor tiene un traspaso más reciente, no lo pisa una copia vieja.
@@ -168,6 +168,22 @@ function fusionarVehiculo(actualV, entranteV) {
 }
 const COLECCIONES_POR_ID = ['clients', 'vehicles', 'mecanicos', 'usuarios', 'history', 'citas', 'cotizaciones', 'notifs', 'facturas', 'sos', 'materiales'];
 const FUSIONES_ITEM = { vehicles: fusionarVehiculo };
+
+// Super administrador: quita un registro de "Trabajos realizados" (al devolver una orden cobrada a Terminado).
+router.post('/borrar-historial', async (req, res) => {
+  try {
+    if (req.user.rol !== 'superadmin') return res.status(403).json({ error: 'Solo el super administrador puede hacer esto' });
+    const tallerId = Number(req.query.taller || (req.body && req.body.tallerId));
+    const ids = ((req.body && req.body.ids) || []).map(String);
+    if (!tallerId || !ids.length) return res.status(400).json({ error: 'Faltan datos' });
+    const fila = (await query('SELECT data FROM app_state WHERE taller_id=$1', [tallerId])).rows[0];
+    let d = {}; try { d = JSON.parse((fila && fila.data) || '{}'); } catch { d = {}; }
+    const antes = (d.history || []).length;
+    d.history = (d.history || []).filter((h) => !ids.includes(String(h && h.id)));
+    await query('UPDATE app_state SET data=$1, updated_at=CURRENT_TIMESTAMP WHERE taller_id=$2', [JSON.stringify(d), tallerId]);
+    res.json({ ok: true, borrados: antes - d.history.length });
+  } catch (e) { console.error('borrar-historial:', e); res.status(500).json({ error: 'No se pudo' }); }
+});
 
 router.put('/', async (req, res) => {
   const tallerId = Number(req.query.taller);
