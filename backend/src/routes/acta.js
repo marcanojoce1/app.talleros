@@ -271,8 +271,8 @@ router.get('/trabajo/:tallerId/:vehId', async (req, res) => {
     const datosTrabajo = {
       taller, cliente: cli, vehiculo: veh, recepcion: req.query.sinfirmas === '1' ? sinFirmas(veh.recepcion || {}) : await incrustarFirmas(veh.recepcion || {}),
       damages: veh.recepDamages || [], lados: veh.recepLados || [], orden: veh.numOrden ? "OS" + String(veh.numOrden).padStart(4, "0") : veh.id,
-      precio: hist ? hist.total : (veh.cost || ''),
-      servicios: _servicios(hist, hist ? hist.total : (veh.cost || ''), veh),
+      precio: hist ? hist.total : '',
+      servicios: _servicios(hist, hist ? hist.total : '', veh),
       pago, moneda, avances: _expandirFotos(veh.advances || []), baseUrl,
     };
     if (req.query.formato === 'pdf') {
