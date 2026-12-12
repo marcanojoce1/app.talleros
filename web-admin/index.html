@@ -2978,6 +2978,9 @@ function renderOrderModal(id){const v=veh(id);const st=STATUS[v.status]||{c:'esp
      <button class="wbtn wbtn-g" onclick="verActaOpciones(${id})">👁 Ver acta</button>
      <button class="wbtn wbtn-g" onclick="compartirComoPDF(API+'/api/trabajo/'+CURRENT_TALLER+'/'+${id},'Trabajo_'+'${(v.plate||'').replace(/[^A-Za-z0-9]/g,'')}.pdf','Trabajo realizado — ${v.plate}','📋 Trabajo realizado de ${v.model} (${v.plate})')">💬 Compartir PDF</button>`:ORDER_ACTIONS.map(([code,lbl])=>`<button class="wbtn ${v.status===code?'wbtn-d':'wbtn-g'}" onclick="orderAction(${id},'${code}')">${(code==='rep'&&v.status==='rep')?'En reparación':lbl}</button>`).join('')}</div>
    <div class="noprint" style="font-size:11px;color:var(--muted);margin-top:6px">Al marcar <b>Terminado</b> o <b>Devolución</b>, la orden pasa a Trabajos realizados.</div>`}
+   ${v.status==='term'&&!v.cerrada&&ME&&ME.rol==='superadmin'?`<details class="noprint" style="margin-top:14px;font-size:12px;color:var(--muted)"><summary style="cursor:pointer;list-style:none;opacity:.7">⚙ Opciones avanzadas (super administrador)</summary>
+     <div style="margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;background:#fafbfc"><div style="margin-bottom:8px">Si marcaste este trabajo como <b>Terminado</b> por error, puedes devolverlo a <b>En curso</b> para que se vuelva a culminar. No se avisa al cliente.</div>
+     <button class="wbtn wbtn-g" onclick="reabrirOrden(${id})">↩ Devolver a En curso</button></div></details>`:''}
    <h3 style="font-size:14px;margin:16px 0 8px">Movimientos</h3>${adv}
    <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
      <button class="wbtn wbtn-p" style="flex:1;justify-content:center" onclick="abrirActaConAvancesPDF(${id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Acta imprimible (PDF)</button>
@@ -3024,6 +3027,11 @@ function gtEnviarAdicional(id){const v=veh(id);const d=(document.getElementById(
   v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'⚠️ Requiere autorización del cliente',m:txt,type:'atencion',ago:'ahora',notificadoCliente:true,pendienteRevision:false});
   store.notifs.push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:'⚠️ Se requiere tu atención: '+txt,time:'ahora',read:false,atencion:true});
   closeModal();persistNow();renderWeb();openOrder(id,{recienGuardado:true});toast('Enviado al cliente ✓');}
+// Administrador: devuelve un trabajo marcado como Terminado (aún sin cobrar) a "En curso", sin avisar al cliente.
+function reabrirOrden(id){const v=veh(id);if(!ME||ME.rol!=='superadmin'){toast('Solo el super administrador puede hacer esto');return;}if(!v||v.status!=='term'||v.cerrada)return;
+  if(!confirm('¿Devolver "'+(v.model||'')+' '+(v.plate||'')+'" a En curso?\n\nSe podrá volver a culminar y cobrar cuando termine. No se avisa al cliente.'))return;
+  v.status='rep';v.cerrada=false;
+  renderWeb();renderPhone();persistNow();openOrder(id,{recienGuardado:true});toast('↩ Trabajo devuelto a En curso');}
 function orderAction(id,code){const v=veh(id);
   if(v.status===code&&code!=='term'){closeModal();return;}
   if(code==='term'){openPagoModal(id);return;}
