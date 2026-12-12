@@ -253,64 +253,51 @@ function dibujarBitacora(doc, avances, orden, veh) {
   }
   const quien = (a) => limpiarTexto(a.m || '');
   const cuando = (a) => (a.at ? fmtFH(a.at) : limpiarTexto(a.ago || ''));
+  // Línea principal de cada registro: "Técnico: comentario" (sin "actualizado por", sin porcentajes)
+  const comentarioDe = (a) => {
+    const partes = [];
+    const t = limpiarTexto(a.t || '').replace(/^(foto|video|avance)[^:]*:?\s*/i, '').trim();
+    if (t && !/^(foto|video|avance|trabajo realizado)/i.test(limpiarTexto(a.t || ''))) partes.push(t);
+    if (a.txt) partes.push(limpiarTexto(a.txt));
+    return partes.join(' - ');
+  };
+  const lineaTec = (a) => { const c = comentarioDe(a); const q = quien(a); return (q ? q + ': ' : '') + c; };
 
   const lista = (avances || []).filter(Boolean);
   const conFoto = lista.filter((a) => a.foto || a.video);
   // El acta NO muestra porcentajes ni cambios de estado: solo descripciones del técnico y fotos (con sus comentarios)
-  const movs = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && !['recep', 'estado', 'term'].includes(a.type) && limpiarTexto(a.t));
+  const movs = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type === 'nota' && limpiarTexto(a.t));
 
-  hoja('TRABAJO REALIZADO - Resumen');
+  hoja('TRABAJO REALIZADO');
   if (!conFoto.length && !movs.length) {
-    doc.font('Helvetica').fontSize(9).fillColor('#888').text('Sin fotos ni descripciones registradas.', M + 10, y);
+    doc.font('Helvetica').fontSize(9).fillColor('#888').text('Sin fotos ni comentarios registrados.', M + 10, y);
     return;
   }
 
-  // 2) Registro de movimientos (tabla)
-  if (movs.length) {
-    const cF = 92, cQ = 100, cD = ANCHO - cF - cQ;
-    const cabecera = () => {
-      doc.rect(M, y, ANCHO, 15).fill('#111');
-      doc.fillColor('#fff').font('Helvetica-Bold').fontSize(8);
-      doc.text('Fecha y hora', M + 5, y + 4, { width: cF - 6 });
-      doc.text('Quién', M + cF + 5, y + 4, { width: cQ - 6 });
-      doc.text('Detalle', M + cF + cQ + 5, y + 4, { width: cD - 10 });
-      doc.fillColor('#111'); y += 15;
-    };
-    if (y > PAGE_H - M - 80) hoja('TRABAJO REALIZADO - Descripciones');
-    seccion('Descripciones del trabajo');
-    cabecera();
-    movs.forEach((a, k) => {
-      doc.font('Helvetica').fontSize(8.5);
-      const det = limpiarTexto(a.t || 'Avance');
-      const h = Math.max(16, doc.heightOfString(det, { width: cD - 10 }) + 8, doc.heightOfString(quien(a), { width: cQ - 8 }) + 8);
-      if (y + h > PAGE_H - M) { hoja('TRABAJO REALIZADO - Descripciones'); cabecera(); }
-      if (k % 2 === 0) doc.rect(M, y, ANCHO, h).fill('#f6f7f9');
-      doc.fillColor('#333').font('Helvetica').fontSize(8).text(cuando(a), M + 5, y + 4, { width: cF - 8 });
-      doc.fillColor('#333').text(quien(a), M + cF + 5, y + 4, { width: cQ - 8 });
-      doc.fillColor('#111').fontSize(8.5).text(det, M + cF + cQ + 5, y + 4, { width: cD - 10 });
-      y += h;
-    });
-    doc.rect(M, y - 0.5, ANCHO, 0.5).fill('#ccc');
-    y += 14;
-  }
+  // Comentarios del técnico sin foto: fecha y hora + "Técnico: comentario" (Arial/Helvetica 12 negrita)
+  movs.forEach((a) => {
+    const linea = lineaTec(a);
+    doc.font('Helvetica-Bold').fontSize(12);
+    const h = doc.heightOfString(linea, { width: ANCHO }) + 22;
+    if (y + h > PAGE_H - M) hoja('TRABAJO REALIZADO');
+    doc.fillColor('#666').font('Helvetica').fontSize(8).text(cuando(a), M, y);
+    doc.fillColor('#111').font('Helvetica-Bold').fontSize(12).text(linea, M, y + 11, { width: ANCHO });
+    y += h;
+  });
+  if (movs.length) y += 4;
 
-  // 3) Fotos en cuadrícula de 2 columnas
+  // Fotos en cuadrícula de 2 columnas: foto + fecha y hora + "Técnico: comentario" (negrita, tamaño 12)
   if (conFoto.length) {
-    if (y > PAGE_H - M - 240) hoja('TRABAJO REALIZADO - Fotos'); else seccion('Fotos del trabajo');
-    if (y === M + ENC_H + 12) seccion('Fotos del trabajo');
     const GAP = 12, CW = (ANCHO - GAP) / 2, FH = 170, PAD = 6;
     const medirTarjeta = (a) => {
       const wT = CW - 2 * PAD;
-      const titulo = limpiarTexto(a.t || 'Avance');
-      const meta = [quien(a), cuando(a), a.foto_de ? 'Foto ' + a.foto_n + ' de ' + a.foto_de : ''].filter(Boolean).join(' - ');
-      const com = a.txt ? 'Comentario: ' + limpiarTexto(a.txt) : '';
-      doc.font('Helvetica-Bold').fontSize(9);
-      const hT = doc.heightOfString(titulo, { width: wT });
-      doc.font('Helvetica').fontSize(7.5);
-      const hM = meta ? doc.heightOfString(meta, { width: wT }) : 0;
-      doc.font('Helvetica-Oblique').fontSize(8.5);
-      const hC = com ? doc.heightOfString(com, { width: wT }) : 0;
-      return { titulo, meta, com, wT, hT, hM, hC, alto: PAD + FH + 6 + hT + 2 + hM + (hC ? 4 + hC : 0) + PAD };
+      const cuandoTxt = cuando(a);
+      const linea = lineaTec(a);
+      doc.font('Helvetica').fontSize(8);
+      const hM = cuandoTxt ? doc.heightOfString(cuandoTxt, { width: wT }) : 0;
+      doc.font('Helvetica-Bold').fontSize(12);
+      const hC = linea ? doc.heightOfString(linea, { width: wT }) : 0;
+      return { cuandoTxt, linea, wT, hM, hC, alto: PAD + FH + 6 + hM + (hM ? 3 : 0) + hC + PAD };
     };
     const dibujar = (a, m, x, y0) => {
       doc.roundedRect(x, y0, CW, m.alto, 5).lineWidth(0.7).strokeColor('#cfd4da').stroke();
@@ -321,16 +308,15 @@ function dibujarBitacora(doc, avances, orden, veh) {
       else if (a.video) doc.fillColor('#666').font('Helvetica').fontSize(9).text('Video - ver desde la app', fx, fy + FH / 2 - 5, { width: m.wT, align: 'center' });
       else doc.fillColor('#999').font('Helvetica').fontSize(7).text('(foto no disponible)', fx, fy + FH / 2 - 4, { width: m.wT, align: 'center' });
       let ty = fy + FH + 6;
-      doc.fillColor('#111').font('Helvetica-Bold').fontSize(9).text(m.titulo, fx, ty, { width: m.wT }); ty += m.hT + 2;
-      if (m.meta) { doc.fillColor('#666').font('Helvetica').fontSize(7.5).text(m.meta, fx, ty, { width: m.wT }); ty += m.hM; }
-      if (m.com) { doc.fillColor('#1f2937').font('Helvetica-Oblique').fontSize(8.5).text(m.com, fx, ty + 4, { width: m.wT }); }
+      if (m.cuandoTxt) { doc.fillColor('#666').font('Helvetica').fontSize(8).text(m.cuandoTxt, fx, ty, { width: m.wT }); ty += m.hM + 3; }
+      if (m.linea) doc.fillColor('#111').font('Helvetica-Bold').fontSize(12).text(m.linea, fx, ty, { width: m.wT });
       doc.fillColor('#111');
     };
     for (let k = 0; k < conFoto.length; k += 2) {
       const par = [conFoto[k], conFoto[k + 1]].filter(Boolean);
       const ms = par.map(medirTarjeta);
       const alto = Math.max(...ms.map((m) => m.alto));
-      if (y + alto > PAGE_H - M) { hoja('TRABAJO REALIZADO - Fotos'); }
+      if (y + alto > PAGE_H - M) { hoja('TRABAJO REALIZADO'); }
       par.forEach((a, c) => dibujar(a, { ...ms[c], alto }, M + c * (CW + GAP), y));
       y += alto + 10;
     }

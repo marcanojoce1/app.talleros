@@ -361,46 +361,41 @@ function generarTrabajoHTML(o = {}) {
   const cuando = (a) => (a.at ? fmtFH(a.at) : (a.ago || ''));
   const lista = avances.filter(Boolean);
   const conFoto = lista.filter((a) => a.foto || a.video);
-  // El acta NO muestra porcentajes ni cambios de estado: solo descripciones del técnico y fotos (con sus comentarios)
-  const textoSolo = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && !['recep', 'estado', 'term'].includes(a.type) && String(a.t || '').trim());
-  const evolucion = '';
+  // El acta NO muestra porcentajes, "actualizado por" ni resúmenes: solo fecha/hora, foto y "Técnico: comentario"
+  const textoSolo = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type === 'nota' && String(a.t || '').trim());
+  const comentarioDe = (a) => {
+    const partes = [];
+    const t = String(a.t || '').replace(/^(\p{Extended_Pictographic}|\uFE0F|\s)+/u, '').trim();
+    if (t && !/^(foto|video|avance|trabajo realizado)/i.test(t)) partes.push(t);
+    if (a.txt) partes.push(String(a.txt).trim());
+    return partes.join(' - ');
+  };
+  const lineaTec = (a) => { const c = comentarioDe(a); return (a.m ? a.m + ': ' : '') + c; };
 
-  // 2) Registro de movimientos: tabla compacta
-  const tabla = textoSolo.length ? `
-      <div class="sec-t">Descripciones del trabajo</div>
-      <table class="mov"><thead><tr><th style="width:24%">Fecha y hora</th><th style="width:22%">Quién</th><th>Detalle</th></tr></thead><tbody>
-        ${textoSolo.map((a) => `<tr class="no-split"><td>${esc(cuando(a))}</td><td>${esc(a.m || '')}</td><td>${esc(a.t || 'Avance')}</td></tr>`).join('')}
-      </tbody></table>` : '';
+  const notas = textoSolo.length ? `<div style="padding:12px 12px 0">${textoSolo.map((a) => `<div class="no-split" style="margin-bottom:8px"><div class="bit-m">${esc(cuando(a))}</div><div class="bit-l">${esc(lineaTec(a))}</div></div>`).join('')}</div>` : '';
 
-  const resumen = (evolucion || tabla) ? `
-    <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
-      <div class="bit-head">TRABAJO REALIZADO — Resumen</div>
-      <div style="padding:12px">${evolucion}${tabla}</div>
-    </div>` : '';
-
-  // 3) Fotos: cuadrícula de 2 columnas; cada foto con fecha, quién la tomó, el avance y su comentario
   const tarjeta = (a) => `
         <div class="foto-card no-split">
           ${a.foto ? `<img src="${esc(a.foto)}" class="bit-foto"/>` : (a.videoThumb ? `<img src="${esc(a.videoThumb)}" class="bit-foto"/>` : '<div class="bit-foto"></div>')}
-          <div class="bit-t">${esc(a.t || 'Avance')}</div>
-          <div class="bit-m">${esc(a.m || '')}${cuando(a) ? ' · ' + esc(cuando(a)) : ''}${a.foto_de ? ' · Foto ' + a.foto_n + ' de ' + a.foto_de : ''}</div>
-          ${a.txt ? `<div class="bit-c">💬 ${esc(a.txt)}</div>` : ''}
+          ${cuando(a) ? `<div class="bit-m">${esc(cuando(a))}</div>` : ''}
+          ${lineaTec(a) ? `<div class="bit-l">${esc(lineaTec(a))}</div>` : ''}
           ${a.video ? `<div class="bit-m">🎥 Video — <a href="${esc(a.video)}">ver aquí</a></div>` : ''}
         </div>`;
-  const hojasFotos = conFoto.length ? `
+  const hojasFotos = (conFoto.length || textoSolo.length) ? `
     <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
-      <div class="bit-head">TRABAJO REALIZADO — Fotos</div>
-      <div class="foto-grid">${conFoto.map(tarjeta).join('')}</div>
+      <div class="bit-head">TRABAJO REALIZADO</div>
+      ${notas}
+      ${conFoto.length ? `<div class="foto-grid">${conFoto.map(tarjeta).join('')}</div>` : ''}
     </div>` : '';
 
   const sinNada = (!textoSolo.length && !conFoto.length) ? `
     <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
-      <div class="bit-head">TRABAJO REALIZADO — Bitácora del técnico</div>
-      <div style="padding:12px;color:#888">Sin fotos ni descripciones registradas.</div>
+      <div class="bit-head">TRABAJO REALIZADO</div>
+      <div style="padding:12px;color:#888">Sin fotos ni comentarios registrados.</div>
     </div>` : '';
 
   const extra = `
-    ${resumen}${hojasFotos}${sinNada}
+    ${hojasFotos}${sinNada}
     <style>
       .bit-head { background:#111; color:#fff; padding:8px 12px; font-weight:bold; font-size:13px; }
       .bit { border-left: 3px solid #F5B700; padding: 8px 12px; margin-bottom: 12px; background: #fafafa; }
@@ -419,6 +414,7 @@ function generarTrabajoHTML(o = {}) {
       .foto-card { border:1px solid #cfd4da; border-radius:6px; padding:6px; }
       .bit-foto { display:block; width:100%; height:200px; object-fit:contain; background:#f2f4f7; border-radius:4px; margin-bottom:6px; }
       .bit-c { font-style:italic; font-size:11.5px; margin-top:4px; color:#1f2937; }
+      .bit-l { font-family: Arial, Helvetica, sans-serif; font-size:12pt; font-weight:bold; margin-top:3px; color:#111; }
     </style>`;
 
   // Insertar la bitácora antes de cerrar el body
