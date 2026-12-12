@@ -19,6 +19,7 @@ const SEV_COLOR = { leve: '#2563eb', moderado: '#d97706', grave: '#dc2626' };
 function limpiarTexto(s) {
   if (s == null) return '';
   return String(s)
+    .replace(/⅛/g, '1/8').replace(/⅜/g, '3/8').replace(/⅝/g, '5/8').replace(/⅞/g, '7/8')
     .replace(/½/g, '1/2').replace(/¼/g, '1/4').replace(/¾/g, '3/4')
     .replace(/[☑☒✓✔]/g, '[X]')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ''); // quita emojis (rangos comunes)
@@ -29,6 +30,29 @@ function bufferDeBase64(dataUri) {
   const m = dataUri.match(/^data:image\/\w+;base64,(.+)$/);
   if (!m) return null;
   try { return Buffer.from(m[1], 'base64'); } catch (e) { return null; }
+}
+
+// Dibuja una firma hecha con trazos (paths SVG guardados al firmar en la pantalla) ajustada al recuadro x,y,w,h
+function dibujarFirmaTrazos(doc, trazos, x, y, w, h) {
+  if (!Array.isArray(trazos) || !trazos.length) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  trazos.forEach((p) => {
+    const nums = String(p).match(/-?\d+(\.\d+)?/g) || [];
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const px = parseFloat(nums[i]), py = parseFloat(nums[i + 1]);
+      if (isNaN(px) || isNaN(py)) continue;
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (py < minY) minY = py; if (py > maxY) maxY = py;
+    }
+  });
+  if (!isFinite(minX) || !isFinite(minY)) return;
+  const bw = Math.max(10, maxX - minX), bh = Math.max(10, maxY - minY);
+  const k = Math.min(w / bw, h / bh, 1.2);
+  const ox = x + (w - bw * k) / 2 - minX * k, oy = y + (h - bh * k) / 2 - minY * k;
+  doc.save();
+  doc.translate(ox, oy).scale(k);
+  trazos.forEach((p) => { try { doc.path(String(p)).lineWidth(1.6 / k).lineCap('round').lineJoin('round').strokeColor('#16191d').stroke(); } catch (e) {} });
+  doc.restore();
 }
 
 function caja(doc, x, y, w, h, titulo) {
@@ -66,8 +90,10 @@ function dibujarActa(doc, o) {
     doc.moveTo(M + 130, y).lineTo(M + 130, y + hEnc).stroke('#111');
     const logoBuf = bufferDeBase64(taller.logo);
     if (logoBuf) { try { doc.image(logoBuf, M + 6, y + 6, { fit: [50, 30] }); } catch (e) {} }
-    doc.font('Helvetica-Bold').fontSize(11).fillColor('#111').text(taller.nombre || 'TallerOS', M + 6, y + 40, { width: 118 });
-    doc.font('Helvetica').fontSize(7).fillColor('#666').text('TALLER AUTOMOTRIZ', M + 6, y + 52);
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#111').text(limpiarTexto(taller.nombre || 'TallerOS'), M + 6, y + 34, { width: 118, height: 12, ellipsis: true, lineBreak: false });
+    doc.font('Helvetica').fontSize(6.5).fillColor('#666').text('TALLER AUTOMOTRIZ', M + 6, y + 46);
+    const extraTxt = [taller.telefono ? 'Tel: ' + taller.telefono : '', taller.rif ? 'RIF: ' + taller.rif : ''].filter(Boolean).join('  ');
+    if (extraTxt) doc.font('Helvetica').fontSize(6).fillColor('#666').text(limpiarTexto(extraTxt), M + 6, y + 54, { width: 120, lineBreak: false });
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#111').text('ACTA DE INSPECCIÓN, RECEPCIÓN Y ENTREGA DE VEHÍCULO', M + 140, y + 6, { width: PAGE_W - 2 * M - 146, align: 'center' });
     const now = new Date();
     const infoY = y + 34;
@@ -101,18 +127,30 @@ function dibujarActa(doc, o) {
 
   // --- Accesorios / Documentos / Combustible-Prioridad-Batería ---
   const wDer = 130, wIzq = PAGE_W - 2 * M - wDer;
-  const hAcc = r.bateria ? 106 : 60;
+  const nAcc = Math.max(1, Math.ceil([].concat(r.accesorios || []).filter((x) => typeof x === 'string').length / 2));
+  const nDoc = Math.max(1, Math.ceil([].concat(r.documentos || []).filter((x) => typeof x === 'string').length / 2));
+  const hAcc = Math.max(r.bateria ? 106 : 66, 20 + nAcc * 10 + 6 + 17 + nDoc * 10 + 8);
   seccion('accesorios-combustible', () => {
-    caja(doc, M, y, wIzq, hAcc, 'Accesorios / Documentos');
-    const acc = [].concat(r.accesorios || []).concat(r.documentos || []).filter((x) => typeof x === 'string');
-    let ay = y + 20, col = 0;
-    acc.slice(0, 8).forEach((a) => {
-      const ax = M + 8 + (col % 2) * (wIzq / 2);
-      doc.rect(ax, ay + 1, 7, 7).stroke('#333');
-      doc.moveTo(ax + 1.2, ay + 4.5).lineTo(ax + 3, ay + 6.3).lineTo(ax + 6, ay + 1.5).stroke('#16a34a');
-      doc.font('Helvetica').fontSize(7.5).fillColor('#111').text(limpiarTexto(a), ax + 11, ay, { width: wIzq / 2 - 16 });
-      col++; if (col % 2 === 0) ay += 10;
-    });
+    caja(doc, M, y, wIzq, hAcc, 'Accesorios recibidos');
+    const lista = (arr, y0) => {
+      const L = [].concat(arr || []).filter((x) => typeof x === 'string');
+      if (!L.length) { doc.font('Helvetica').fontSize(7.5).fillColor('#888').text('Ninguno marcado.', M + 10, y0, { width: wIzq - 20 }); return y0 + 11; }
+      let ay = y0;
+      L.slice(0, 12).forEach((a, n) => {
+        const col = n % 2;
+        const ax = M + 8 + col * (wIzq / 2);
+        doc.rect(ax, ay + 1, 7, 7).stroke('#333');
+        doc.moveTo(ax + 1.2, ay + 4.5).lineTo(ax + 3, ay + 6.3).lineTo(ax + 6, ay + 1.5).stroke('#16a34a');
+        doc.font('Helvetica').fontSize(7.5).fillColor('#111').text(limpiarTexto(a), ax + 11, ay, { width: wIzq / 2 - 16, lineBreak: false });
+        if (col === 1 || n === L.length - 1) ay += 10;
+      });
+      return ay;
+    };
+    let yA = lista(r.accesorios, y + 20);
+    doc.rect(M + 6, yA + 2, 90, 11).fill('#111');
+    doc.fillColor('#fff').font('Helvetica-Bold').fontSize(7).text('Documentos entregados', M + 9, yA + 4.5, { lineBreak: false });
+    doc.fillColor('#111');
+    lista(r.documentos, yA + 17);
 
     caja(doc, M + wIzq, y, wDer, hAcc, 'Combustible');
     const combN = { 'E': 0, 'Vacío': 0, 'Vacio': 0, '\u215B': 12.5, '\u00BC': 25, '\u215C': 37.5, '\u00BD': 50, '\u215D': 62.5, '\u00BE': 75, '\u215E': 87.5, '1/4': 25, '1/2': 50, '3/4': 75, 'F': 100, 'Lleno': 100 };
@@ -183,7 +221,7 @@ function dibujarActa(doc, o) {
   // Cada servicio puede ocupar 1 o más renglones (ej. "Repuesto suministrado por el cliente: ...")
   doc.font('Helvetica').fontSize(8);
   const alturasServ = (o.servicios || []).slice(0, 14).map((sv) => Math.max(12, doc.heightOfString(limpiarTexto(String((sv && sv.desc) || '')), { width: wMid - 70 }) + 3));
-  const hServ = Math.max(70, 24 + alturasServ.reduce((x, h) => x + h, 0));
+  const hServ = Math.max(84, 24 + alturasServ.reduce((x, h) => x + h, 0));
   seccion('servicios-autorizacion', () => {
     caja(doc, M, y, wMid, hServ, 'Servicios Solicitados');
     const servicios = o.servicios || [];
@@ -194,11 +232,14 @@ function dibujarActa(doc, o) {
       sy += alturasServ[k] || 12;
     });
     caja(doc, M + wMid, y, wMid, hServ, 'Autorizacion');
-    doc.font('Helvetica').fontSize(6.5).fillColor('#333').text('Estoy de acuerdo con las condiciones de servicio y autorizo la reparacion con el material necesario.', M + wMid + 6, y + 18, { width: wMid - 12 });
+    doc.font('Helvetica').fontSize(6.5).fillColor('#333').text('Estoy de acuerdo con las condiciones de servicio y autorizo la reparacion con el material necesario, y concedo permiso para operar la unidad con fines de inspeccion y prueba.', M + wMid + 6, y + 18, { width: wMid - 12 });
     const firmaCliBuf = bufferDeBase64(r.firmaCliImg), firmaRecBuf = bufferDeBase64(r.firmaRecImg);
     const fw = (wMid - 20) / 2;
-    if (firmaCliBuf) { try { doc.image(firmaCliBuf, M + wMid + 6, y + 36, { fit: [fw, 24] }); } catch (e) {} }
-    if (firmaRecBuf) { try { doc.image(firmaRecBuf, M + wMid + 12 + fw, y + 36, { fit: [fw, 24] }); } catch (e) {} }
+    const firmaY = y + 34, firmaH = Math.max(24, hServ - 34 - 14);
+    if (firmaCliBuf) { try { doc.image(firmaCliBuf, M + wMid + 6, firmaY, { fit: [fw, firmaH] }); } catch (e) {} }
+    else dibujarFirmaTrazos(doc, r.firmaCli, M + wMid + 6, firmaY, fw, firmaH);
+    if (firmaRecBuf) { try { doc.image(firmaRecBuf, M + wMid + 12 + fw, firmaY, { fit: [fw, firmaH] }); } catch (e) {} }
+    else dibujarFirmaTrazos(doc, r.firmaRec, M + wMid + 12 + fw, firmaY, fw, firmaH);
     doc.moveTo(M + wMid + 6, y + hServ - 10).lineTo(M + wMid + 6 + fw, y + hServ - 10).stroke('#999');
     doc.moveTo(M + wMid + 12 + fw, y + hServ - 10).lineTo(M + wMid + 6 + 2 * fw + 6, y + hServ - 10).stroke('#999');
     doc.font('Helvetica').fontSize(6).fillColor('#666').text('Firma del Cliente', M + wMid + 6, y + hServ - 8, { width: fw, align: 'center' });
@@ -217,14 +258,22 @@ function dibujarActa(doc, o) {
     });
   }
 
-  // --- Condiciones del servicio ---
+  // --- Condiciones del servicio (texto completo, sin cortar) ---
   seccion('condiciones', () => {
-    const cond = taller.condiciones || '1) Si el vehiculo no se recoge una vez terminado el trabajo, se cobrara resguardo por dia. 2) Es necesario liquidar el 100% del servicio para entregar la unidad.';
-    const hCond = 50;
+    const cond = limpiarTexto(taller.condiciones || '1) Si el vehiculo no se recoge una vez terminado el trabajo, se cobrara resguardo por dia.\n2) Es necesario liquidar el 100% del servicio para entregar la unidad.\n3) En caso de requerir servicio adicional, el cliente sera notificado antes de realizarlo.\n4) El taller no se responsabiliza por objetos de valor no reportados al momento de la recepcion.');
+    const wC = PAGE_W - 2 * M - 12;
+    doc.font('Helvetica').fontSize(6.5);
+    const hTexto = doc.heightOfString(cond, { width: wC });
+    const pie = limpiarTexto(taller.pie || '') || ('Gracias por confiar en ' + limpiarTexto(taller.nombre || 'nosotros') + '.' + (taller.telefono ? ' WhatsApp: ' + taller.telefono : ''));
+    const hCond = 16 + hTexto + 6 + 14;
     doc.rect(M, y, PAGE_W - 2 * M, hCond).stroke('#111');
     doc.font('Helvetica-Bold').fontSize(7).fillColor('#111').text('Condiciones del Servicio:', M + 6, y + 5);
-    doc.font('Helvetica').fontSize(6.5).fillColor('#444').text(limpiarTexto(cond), M + 6, y + 15, { width: PAGE_W - 2 * M - 12, height: hCond - 20, ellipsis: true });
+    doc.font('Helvetica').fontSize(6.5).fillColor('#444').text(cond, M + 6, y + 15, { width: wC });
+    doc.moveTo(M, y + hCond - 14).lineTo(M + PAGE_W - 2 * M, y + hCond - 14).lineWidth(0.5).stroke('#ccc');
+    doc.font('Helvetica').fontSize(6.5).fillColor('#666').text(pie, M + 6, y + hCond - 10, { width: wC, align: 'center', lineBreak: false });
+    y += hCond;
   });
+  return y;
 }
 
 // Dibuja las hojas de "Trabajo realizado" (nuevo diseño):
@@ -233,7 +282,7 @@ function dibujarActa(doc, o) {
 //  3) Fotos del trabajo: cuadrícula de 2 columnas, cada foto con fecha, quién la tomó,
 //     el avance y el COMENTARIO que el técnico escribió sobre esa foto.
 const { fmtFH, porcentajeDe } = require('./fechas');
-function dibujarBitacora(doc, avances, orden, veh) {
+function dibujarBitacora(doc, avances, orden, veh, yIni) {
   const ENC_H = 16;
   const ANCHO = PAGE_W - 2 * M;
   let y;
@@ -268,7 +317,15 @@ function dibujarBitacora(doc, avances, orden, veh) {
   // El acta NO muestra porcentajes ni cambios de estado: solo descripciones del técnico y fotos (con sus comentarios)
   const movs = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type === 'nota' && limpiarTexto(a.t));
 
-  hoja('TRABAJO REALIZADO');
+  // "Trabajo realizado" empieza justo DEBAJO del acta en la misma hoja si queda espacio para al menos una fila de fotos;
+  // si no, empieza en una hoja nueva. Una foto nunca se parte entre dos hojas.
+  if (yIni && PAGE_H - M - yIni > 270) {
+    y = yIni + 12;
+    doc.rect(M, y, ANCHO, ENC_H).fill('#111');
+    doc.fillColor('#fff').font('Helvetica-Bold').fontSize(9).text('TRABAJO REALIZADO', M + 6, y + 4);
+    doc.fillColor('#111');
+    y += ENC_H + 12;
+  } else hoja('TRABAJO REALIZADO');
   if (!conFoto.length && !movs.length) {
     doc.font('Helvetica').fontSize(9).fillColor('#888').text('Sin fotos ni comentarios registrados.', M + 10, y);
     return;
@@ -345,8 +402,8 @@ function generarTrabajoPDF(o) {
       doc.on('data', (c) => chunks.push(c));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
-      dibujarActa(doc, o);
-      dibujarBitacora(doc, o.avances || [], o.orden, o.vehiculo);
+      const yFin = dibujarActa(doc, o);
+      dibujarBitacora(doc, o.avances || [], o.orden, o.vehiculo, yFin);
       doc.end();
     } catch (e) { reject(e); }
   });
