@@ -1,6 +1,8 @@
 // Evita el error "Metaspace / OutOfMemoryError" de Gradle al compilar (Expo SDK 54 necesita más memoria)
 // y desactiva el análisis "lint" del release, que no hace falta para generar el APK/AAB y consume mucha memoria.
-const { withGradleProperties, withAppBuildGradle } = require('expo/config-plugins');
+const { withGradleProperties, withAppBuildGradle, withDangerousMod } = require('expo/config-plugins');
+const fs = require('fs');
+const path = require('path');
 
 module.exports = function withGradleMemoria(config) {
   config = withGradleProperties(config, (cfg) => {
@@ -27,5 +29,28 @@ module.exports = function withGradleMemoria(config) {
     cfg.modResults.contents = g;
     return cfg;
   });
+  // Reglas para que R8 no rompa los módulos de Expo que usan reflexión (opciones de expo-print, image-picker, etc.)
+  // Síntoma sin estas reglas: "The 1st argument cannot be cast to type expo.modules.print.PrintOptions".
+  config = withDangerousMod(config, ['android', (cfg) => {
+    const f = path.join(cfg.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
+    let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch (e) { t = ''; }
+    if (!t.includes('TALLEROS-KEEP')) {
+      t += `
+# TALLEROS-KEEP: no tocar las clases de opciones/records de Expo (se leen por reflexión)
+-keep class * implements expo.modules.kotlin.records.Record { *; }
+-keepclassmembers class * { @expo.modules.kotlin.records.Field *; }
+-keep class expo.modules.print.** { *; }
+-keep class expo.modules.sharing.** { *; }
+-keep class expo.modules.imagepicker.** { *; }
+-keep class expo.modules.notifications.** { *; }
+-keep class expo.modules.filesystem.** { *; }
+-keep class expo.modules.kotlin.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+`;
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, t);
+    }
+    return cfg;
+  }]);
   return config;
 };

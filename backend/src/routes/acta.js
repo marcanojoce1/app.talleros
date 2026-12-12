@@ -81,6 +81,10 @@ router.get('/resumen-espera/:tallerId', async (req, res) => {
       const dias = Math.max(0, Math.round((hoy - ing) / 86400000));
       return { ...v, dias };
     });
+    if (req.query.formato === 'pdf') {
+      const buf = await require('../services/pdfkit-docs').generarResumenPDF({ taller, items, estado });
+      return res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="resumen.pdf"').send(buf);
+    }
     let html = generarResumenEsperaHTML({ taller, items, estado });
     if (req.query.raw) html = html.replace(/<!--TOOLBAR_START-->[\s\S]*?<!--TOOLBAR_END-->/, '');
     res.set('Content-Type', 'text/html; charset=utf-8').send(html);
@@ -112,6 +116,10 @@ router.get('/cotizacion/:tallerId/:cotId', async (req, res) => {
     const veh = (d.vehicles || []).find((v) => v.model === cot.vehiculo && v.plate === cot.placa) || null;
     const moneda = (d.config && d.config.currency && d.config.currency.sym) || 'Bs.';
 
+    if (req.query.formato === 'pdf') {
+      const buf = await require('../services/pdfkit-docs').generarCotizacionPDF({ taller, cliente: cli, vehiculo: veh, cot, moneda });
+      return res.set('Content-Type', 'application/pdf').set('Content-Disposition', 'inline; filename="cotizacion.pdf"').send(buf);
+    }
     let html = generarCotizacionHTML({ taller, cliente: cli, vehiculo: veh, cot, moneda });
     if (req.query.raw) html = html.replace(/<!--TOOLBAR_START-->[\s\S]*?<!--TOOLBAR_END-->/, '');
     res.set('Content-Type', 'text/html; charset=utf-8').send(html);

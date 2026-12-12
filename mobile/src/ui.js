@@ -295,9 +295,13 @@ export function ProgressSlider({ value, onChange, onComplete, quick = true, min 
   const cbs = useRef({});
   cbs.current = { onChange, onComplete };
   vRef.current = pct;
-  const piso = Math.max(0, Math.min(100, min || 0)); // el avance nunca puede bajar del valor ya guardado
-  const aplicar = (v) => { const x = Math.round(Math.max(piso, Math.min(100, v))); vRef.current = x; if (cbs.current.onChange) cbs.current.onChange(x); };
-  const terminar = () => { if (cbs.current.onComplete) cbs.current.onComplete(vRef.current); };
+  // El avance nunca puede bajar del valor ya guardado ni del que se acaba de soltar (se bloquea al instante, sin recargar)
+  const [pisoMax, setPisoMax] = useState(0);
+  useEffect(() => { if (!min) setPisoMax(0); }, [min]); // orden nueva (avance 0): se libera
+  const piso = Math.max(0, Math.min(100, Math.max(min || 0, pisoMax)));
+  const pisoRef = useRef(0); pisoRef.current = piso; // el gesto se crea una sola vez: debe leer SIEMPRE el mínimo actual
+  const aplicar = (v) => { const x = Math.round(Math.max(pisoRef.current, Math.min(100, v))); vRef.current = x; if (cbs.current.onChange) cbs.current.onChange(x); };
+  const terminar = () => { setPisoMax((m) => Math.max(m, vRef.current)); if (cbs.current.onComplete) cbs.current.onComplete(vRef.current); };
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,

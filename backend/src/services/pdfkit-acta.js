@@ -256,30 +256,13 @@ function dibujarBitacora(doc, avances, orden, veh) {
 
   const lista = (avances || []).filter(Boolean);
   const conFoto = lista.filter((a) => a.foto || a.video);
-  const pasos = lista.filter((a) => porcentajeDe(a) != null);
-  const movs = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type !== 'recep');
+  // El acta NO muestra porcentajes ni cambios de estado: solo descripciones del técnico y fotos (con sus comentarios)
+  const movs = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && !['recep', 'estado', 'term'].includes(a.type) && limpiarTexto(a.t));
 
   hoja('TRABAJO REALIZADO - Resumen');
-  if (!lista.length) {
-    doc.font('Helvetica').fontSize(9).fillColor('#888').text('Sin avances registrados.', M + 10, y);
+  if (!conFoto.length && !movs.length) {
+    doc.font('Helvetica').fontSize(9).fillColor('#888').text('Sin fotos ni descripciones registradas.', M + 10, y);
     return;
-  }
-
-  // 1) Evolución del avance
-  if (pasos.length) {
-    seccion('Evolución del avance');
-    const chipW = 96, chipH = 34, gap = 14;
-    const porFila = Math.max(1, Math.floor((ANCHO + gap) / (chipW + gap)));
-    pasos.forEach((a, k) => {
-      const col = k % porFila;
-      if (col === 0 && k > 0) y += chipH + 10;
-      const x = M + col * (chipW + gap);
-      doc.roundedRect(x, y, chipW, chipH, 6).fillAndStroke('#fff8e1', '#F5B700');
-      doc.font('Helvetica-Bold').fontSize(12).fillColor('#111').text(porcentajeDe(a) + '%', x, y + 4, { width: chipW, align: 'center' });
-      doc.font('Helvetica').fontSize(6.8).fillColor('#666').text(cuando(a), x + 2, y + 21, { width: chipW - 4, align: 'center' });
-      if (col < porFila - 1 && k < pasos.length - 1) doc.font('Helvetica-Bold').fontSize(11).fillColor('#F5B700').text('>', x + chipW + 3, y + 10, { width: gap - 4, align: 'center' });
-    });
-    y += chipH + 16;
   }
 
   // 2) Registro de movimientos (tabla)
@@ -293,14 +276,14 @@ function dibujarBitacora(doc, avances, orden, veh) {
       doc.text('Detalle', M + cF + cQ + 5, y + 4, { width: cD - 10 });
       doc.fillColor('#111'); y += 15;
     };
-    if (y > PAGE_H - M - 80) hoja('TRABAJO REALIZADO - Movimientos');
-    seccion('Registro de movimientos');
+    if (y > PAGE_H - M - 80) hoja('TRABAJO REALIZADO - Descripciones');
+    seccion('Descripciones del trabajo');
     cabecera();
     movs.forEach((a, k) => {
       doc.font('Helvetica').fontSize(8.5);
       const det = limpiarTexto(a.t || 'Avance');
       const h = Math.max(16, doc.heightOfString(det, { width: cD - 10 }) + 8, doc.heightOfString(quien(a), { width: cQ - 8 }) + 8);
-      if (y + h > PAGE_H - M) { hoja('TRABAJO REALIZADO - Movimientos'); cabecera(); }
+      if (y + h > PAGE_H - M) { hoja('TRABAJO REALIZADO - Descripciones'); cabecera(); }
       if (k % 2 === 0) doc.rect(M, y, ANCHO, h).fill('#f6f7f9');
       doc.fillColor('#333').font('Helvetica').fontSize(8).text(cuando(a), M + 5, y + 4, { width: cF - 8 });
       doc.fillColor('#333').text(quien(a), M + cF + 5, y + 4, { width: cQ - 8 });

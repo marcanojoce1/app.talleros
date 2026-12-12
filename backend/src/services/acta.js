@@ -361,17 +361,13 @@ function generarTrabajoHTML(o = {}) {
   const cuando = (a) => (a.at ? fmtFH(a.at) : (a.ago || ''));
   const lista = avances.filter(Boolean);
   const conFoto = lista.filter((a) => a.foto || a.video);
-  const pasos = lista.filter((a) => porcentajeDe(a) != null);
-  const textoSolo = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && a.type !== 'recep');
-
-  // 1) Evolución del avance: una sola línea con los porcentajes
-  const evolucion = pasos.length ? `
-      <div class="sec-t">Evolución del avance</div>
-      <div class="evo">${pasos.map((a) => `<div class="chip"><b>${porcentajeDe(a)}%</b><span>${esc(cuando(a))}</span></div>`).join('<div class="flecha">›</div>')}</div>` : '';
+  // El acta NO muestra porcentajes ni cambios de estado: solo descripciones del técnico y fotos (con sus comentarios)
+  const textoSolo = lista.filter((a) => !(a.foto || a.video) && porcentajeDe(a) == null && !['recep', 'estado', 'term'].includes(a.type) && String(a.t || '').trim());
+  const evolucion = '';
 
   // 2) Registro de movimientos: tabla compacta
   const tabla = textoSolo.length ? `
-      <div class="sec-t">Registro de movimientos</div>
+      <div class="sec-t">Descripciones del trabajo</div>
       <table class="mov"><thead><tr><th style="width:24%">Fecha y hora</th><th style="width:22%">Quién</th><th>Detalle</th></tr></thead><tbody>
         ${textoSolo.map((a) => `<tr class="no-split"><td>${esc(cuando(a))}</td><td>${esc(a.m || '')}</td><td>${esc(a.t || 'Avance')}</td></tr>`).join('')}
       </tbody></table>` : '';
@@ -400,7 +396,7 @@ function generarTrabajoHTML(o = {}) {
   const sinNada = (!textoSolo.length && !conFoto.length) ? `
     <div class="sheet" style="margin-top:16px;page-break-before:always;break-before:page">
       <div class="bit-head">TRABAJO REALIZADO — Bitácora del técnico</div>
-      <div style="padding:12px;color:#888">Sin avances registrados.</div>
+      <div style="padding:12px;color:#888">Sin fotos ni descripciones registradas.</div>
     </div>` : '';
 
   const extra = `

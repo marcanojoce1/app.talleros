@@ -3285,22 +3285,31 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
   const [matNom, setMatNom] = useState('');
   const [matPrecio, setMatPrecio] = useState('');
   const [matCant, setMatCant] = useState('1');
-  const [matCliente, setMatCliente] = useState(false); // ¿este repuesto lo trajo el cliente? (sin precio)
+  const [repModal, setRepModal] = useState(null); // { modo: 'taller' | 'cliente', idx: número | null }  (ventana para agregar/editar un repuesto)
   const catalogoMat = (data.materiales || []).filter((m) => m && m.nombre && !m.eliminado);
   const totalMats = mats.reduce((a, m) => a + (m.delCliente ? 0 : (+m.precio || 0) * (+m.cant || 1)), 0);
-  const agregarMaterial = () => {
+  const abrirRep = (modo, idx = null) => {
+    const m = idx != null ? mats[idx] : null;
+    setMatNom(m ? m.nombre : ''); setMatPrecio(m && !m.delCliente && m.precio ? String(m.precio) : ''); setMatCant(m ? String(m.cant || 1) : '1');
+    setRepModal({ modo, idx });
+  };
+  const guardarRep = () => {
     const nombre = matNom.trim();
-    if (!nombre) { Alert.alert('Falta el detalle', 'Escribe qué repuesto o material usaste.'); return; }
-    const precio = matCliente ? 0 : (+matPrecio || 0);
+    const delCliente = repModal && repModal.modo === 'cliente';
+    if (!nombre) { Alert.alert('Falta el detalle', 'Escribe qué repuesto o material es.'); return; }
     const cant = Math.max(1, +matCant || 1);
-    if (matCliente) { setMats((prev) => [...prev, { nombre, precio: 0, cant, delCliente: true }]); setMatNom(''); setMatPrecio(''); setMatCant('1'); return; } // lo trajo el cliente: no se guarda precio ni se agrega al catálogo
-    setMats((prev) => [...prev, { nombre, precio, cant }]);
-    // Se guarda en el catálogo (nuevo o con el precio actualizado) para usarlo en otros vehículos
-    const cat = data.materiales || [];
-    const yaEsta = cat.find((m) => String(m.nombre).trim().toLowerCase() === nombre.toLowerCase());
-    const nuevoCat = yaEsta ? cat.map((m) => (m.id === yaEsta.id ? { ...m, precio } : m)) : [...cat, { id: Date.now(), nombre, precio }];
-    guardar({ ...data, materiales: nuevoCat });
-    setMatNom(''); setMatPrecio(''); setMatCant('1');
+    const precio = delCliente ? 0 : (+matPrecio || 0);
+    const item = delCliente ? { nombre, precio: 0, cant, delCliente: true } : { nombre, precio, cant };
+    if (repModal.idx != null) setMats((prev) => prev.map((x, k) => (k === repModal.idx ? item : x)));
+    else setMats((prev) => [...prev, item]);
+    // Solo los repuestos del taller (con precio) se guardan en el catálogo para usarlos en otros vehículos
+    if (!delCliente) {
+      const cat = data.materiales || [];
+      const yaEsta = cat.find((m) => String(m.nombre).trim().toLowerCase() === nombre.toLowerCase());
+      const nuevoCat = yaEsta ? cat.map((m) => (m.id === yaEsta.id ? { ...m, precio } : m)) : [...cat, { id: Date.now(), nombre, precio }];
+      guardar({ ...data, materiales: nuevoCat });
+    }
+    setRepModal(null); setMatNom(''); setMatPrecio(''); setMatCant('1');
   };
   // Material ya registrado: se copia SOLO el nombre; el precio se escribe de nuevo (puede haber cambiado)
   const [catOpen, setCatOpen] = useState(false);
@@ -3531,44 +3540,23 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
                 </>
               )}
               <View style={s.sep}><Text style={s.sepT}>🔩 Repuestos y materiales usados en la reparación</Text></View>
-              <Text style={{ fontSize: 11.5, color: '#6b7480', marginTop: 4 }}>Describe el detalle y el precio. Quedan guardados para usarlos en otros vehículos y aparecen en el acta.</Text>
+              <Text style={{ fontSize: 11.5, color: '#6b7480', marginTop: 4 }}>Agrega los repuestos que puso el taller (con precio) o los que trajo el cliente (sin precio). Aparecen en el acta.</Text>
               {mats.map((m, i) => (
-                <View key={i} style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#eef0f2' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TextInput style={[s.input, { flex: 1, paddingVertical: 6 }]} value={m.nombre} onChangeText={(t) => editarMat(i, 'nombre', t)} />
-                    <TouchableOpacity onPress={() => setMats((prev) => prev.filter((_, k) => k !== i))}><Text style={{ color: '#dc2626', fontWeight: '800', fontSize: 18, paddingHorizontal: 6 }}>✕</Text></TouchableOpacity>
+                <TouchableOpacity key={i} activeOpacity={0.8} onPress={() => abrirRep(m.delCliente ? 'cliente' : 'taller', i)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: m.delCliente ? '#EAF1FF' : '#f7f8fa', borderRadius: 12, padding: 11, marginTop: 8, borderWidth: 1, borderColor: m.delCliente ? '#BFD3FB' : '#eceff3' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '800', fontSize: 13.5, color: '#16191d' }}>{m.nombre}</Text>
+                    <Text style={{ fontSize: 12, color: '#6b7480', marginTop: 2 }}>Cantidad: {m.cant || 1}</Text>
+                    {m.delCliente ? <Text style={{ fontSize: 12, color: '#2563EB', fontWeight: '800', marginTop: 2 }}>🧰 Suministrado por el cliente</Text> : <Text style={{ fontSize: 12.5, fontWeight: '800', marginTop: 2 }}>{cur} {(+m.precio || 0).toLocaleString('es-VE')} c/u · Total {cur} {((+m.precio || 0) * (+m.cant || 1)).toLocaleString('es-VE')}</Text>}
                   </View>
-                  <TouchableOpacity onPress={() => setMats((prev) => prev.map((x, k) => (k === i ? { ...x, delCliente: !x.delCliente, precio: 0 } : x)))} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                    <View style={{ width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: m.delCliente ? '#2563EB' : '#c7ccd2', backgroundColor: m.delCliente ? '#2563EB' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{m.delCliente ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 12 }}>✓</Text> : null}</View>
-                    <Text style={{ fontSize: 12.5, color: '#3a4048', fontWeight: '700' }}>Lo suministró el cliente (sin precio)</Text>
-                  </TouchableOpacity>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                    {m.delCliente ? <Text style={{ flex: 1, fontSize: 12, color: '#2563EB', fontWeight: '700' }}>Repuesto suministrado por el cliente</Text> : (<>
-                      <Text style={{ fontSize: 12, color: '#6b7480' }}>{cur}</Text>
-                      <TextInput style={[s.input, { flex: 1, paddingVertical: 6 }]} value={String(m.precio === 0 ? '' : m.precio)} keyboardType="numeric" placeholder="Precio" onChangeText={(t) => editarMat(i, 'precio', t)} />
-                    </>)}
-                    <Text style={{ fontSize: 12, color: '#6b7480' }}>Cant.</Text>
-                    <TextInput style={[s.input, { width: 60, paddingVertical: 6 }]} value={String(m.cant || 1)} keyboardType="numeric" onChangeText={(t) => editarMat(i, 'cant', t)} />
-                    {m.delCliente ? null : <Text style={{ fontWeight: '700', fontSize: 13 }}>= {((+m.precio || 0) * (+m.cant || 1)).toLocaleString('es-VE')}</Text>}
-                  </View>
-                </View>
-              ))}
-              {catalogoMat.length ? (
-                <TouchableOpacity style={[s.pick, { marginTop: 10, backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} onPress={() => setCatOpen(true)}>
-                  <Text style={[s.pickT, { color: '#8a6200' }]}>📚 Materiales ya registrados ({catalogoMat.length})</Text>
+                  <Text style={{ color: '#6b7480', fontSize: 12 }}>Editar</Text>
+                  <TouchableOpacity onPress={() => setMats((prev) => prev.filter((_, k) => k !== i))}><Text style={{ color: '#dc2626', fontWeight: '800', fontSize: 18, paddingHorizontal: 6 }}>✕</Text></TouchableOpacity>
                 </TouchableOpacity>
-              ) : null}
-              <Text style={s.label}>Detalle del repuesto o material</Text>
-              <TextInput style={s.input} value={matNom} onChangeText={setMatNom} placeholder="Ej. Pastillas de freno delanteras" />
-              <TouchableOpacity onPress={() => setMatCliente(!matCliente)} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, backgroundColor: matCliente ? '#EAF1FF' : '#f7f8fa', borderRadius: 10, padding: 10 }}>
-                <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: matCliente ? '#2563EB' : '#c7ccd2', backgroundColor: matCliente ? '#2563EB' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{matCliente ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 13 }}>✓</Text> : null}</View>
-                <View style={{ flex: 1 }}><Text style={{ fontWeight: '800', fontSize: 13.5, color: '#16191d' }}>El cliente suministró este repuesto</Text><Text style={{ fontSize: 11.5, color: '#6b7480' }}>{matCliente ? 'Sin precio: solo detalle y cantidad. En el acta dirá "Repuesto suministrado por el cliente".' : 'Desmarcado: se cobra con precio y cantidad.'}</Text></View>
-              </TouchableOpacity>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {matCliente ? null : <View style={{ flex: 1 }}><Text style={s.label}>Precio ({cur})</Text><TextInput style={s.input} value={matPrecio} onChangeText={setMatPrecio} keyboardType="numeric" placeholder="0" /></View>}
-                <View style={{ width: matCliente ? undefined : 90, flex: matCliente ? 1 : undefined }}><Text style={s.label}>Cant.</Text><TextInput style={s.input} value={matCant} onChangeText={setMatCant} keyboardType="numeric" /></View>
+              ))}
+              {!mats.length ? <Text style={{ fontSize: 12, color: '#9aa3ad', marginTop: 8 }}>Aún no has agregado repuestos o materiales.</Text> : null}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <TouchableOpacity style={[s.pick, { flex: 1, marginTop: 0 }]} onPress={() => abrirRep('taller')}><Text style={s.pickT}>➕ Repuesto con precio</Text></TouchableOpacity>
+                <TouchableOpacity style={[s.pick, { flex: 1, marginTop: 0, backgroundColor: '#EAF1FF', borderColor: '#2563EB' }]} onPress={() => abrirRep('cliente')}><Text style={[s.pickT, { color: '#1D4ED8' }]}>🧰 Repuesto del cliente</Text></TouchableOpacity>
               </View>
-              <TouchableOpacity style={[s.pick, { marginTop: 10 }]} onPress={agregarMaterial}><Text style={s.pickT}>＋ Registrar repuesto / material</Text></TouchableOpacity>
               <View style={{ backgroundColor: '#f7f8fa', borderRadius: 12, padding: 12, marginTop: 12 }}>
                 <Row k="Servicio" v={cur + ' ' + ((f.modo === 'completo' ? +f.monto : +f.total) || 0).toLocaleString('es-VE')} />
                 <Row k="Repuestos y materiales" v={cur + ' ' + totalMats.toLocaleString('es-VE')} />
@@ -3581,6 +3569,29 @@ function FormModal({ modal, close, data, guardar, cur, pickFoto, taller }) {
           <TouchableOpacity style={s.btn} onPress={tipo === 'pago' ? confirmarPago : guardarEntidad}><Text style={s.btnT}>{tipo === 'pago' ? 'Registrar pago y finalizar' : 'Guardar'}</Text></TouchableOpacity>
         </View>
       </View>
+      <ModalKB visible={!!repModal} transparent animationType="slide" onRequestClose={() => setRepModal(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontSize: 17, fontWeight: '900', color: '#16191d' }}>{repModal && repModal.modo === 'cliente' ? '🧰 Repuesto del cliente' : '🔩 Repuesto con precio'}</Text>
+              <TouchableOpacity onPress={() => setRepModal(null)}><Text style={{ fontSize: 22, color: '#6b7480' }}>✕</Text></TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12, color: '#6b7480', marginTop: 4 }}>{repModal && repModal.modo === 'cliente' ? 'Sin precio: solo el detalle y la cantidad. En el acta dirá "Repuesto suministrado por el cliente".' : 'Lo puso el taller: se cobra con precio y cantidad.'}</Text>
+            {repModal && repModal.modo !== 'cliente' && catalogoMat.length ? (
+              <TouchableOpacity style={[s.pick, { marginTop: 10, backgroundColor: '#FFF6D6', borderColor: '#F5B700' }]} onPress={() => setCatOpen(true)}>
+                <Text style={[s.pickT, { color: '#8a6200' }]}>📚 Materiales ya registrados ({catalogoMat.length})</Text>
+              </TouchableOpacity>
+            ) : null}
+            <Text style={s.label}>Detalle del repuesto o material *</Text>
+            <TextInput style={s.input} value={matNom} onChangeText={setMatNom} placeholder="Ej. Pastillas de freno delanteras" />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {repModal && repModal.modo !== 'cliente' ? <View style={{ flex: 1 }}><Text style={s.label}>Precio ({cur})</Text><TextInput style={s.input} value={matPrecio} onChangeText={setMatPrecio} keyboardType="numeric" placeholder="0" /></View> : null}
+              <View style={{ flex: repModal && repModal.modo === 'cliente' ? 1 : undefined, width: repModal && repModal.modo === 'cliente' ? undefined : 90 }}><Text style={s.label}>Cantidad</Text><TextInput style={s.input} value={matCant} onChangeText={setMatCant} keyboardType="numeric" /></View>
+            </View>
+            <TouchableOpacity style={[s.btn, { marginTop: 16 }]} onPress={guardarRep}><Text style={s.btnT}>Guardar</Text></TouchableOpacity>
+          </View>
+        </View>
+      </ModalKB>
       <ModalKB visible={catOpen} transparent animationType="slide" onRequestClose={() => setCatOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, maxHeight: '80%' }}>

@@ -9,7 +9,7 @@ import { compartirActaPDF, abrirEnNavegador, urlDocumento, subirMedia } from '..
 import { HistorialVehiculo, normPlaca } from '../historial';
 import { ProgressSlider , colorMarca, marcaDe, BotonAjustes, AjustesModal, Calendario, ModalKB, VisorFoto, fmtFH } from '../ui';
 import { useTema } from '../theme';
-import { ModalMiVehiculo, PreguntaVehiculo } from '../VehiculoCliente';
+import { ModalMiVehiculo, PreguntaVehiculo, ListaMisVehiculos } from '../VehiculoCliente';
 
 // El cliente solo ve los avances aprobados: los que el técnico dejó pendientes de revisión no se muestran hasta que el administrador los notifique.
 // El cliente solo ve lo que el técnico o el administrador le NOTIFICÓ de forma explícita.
@@ -86,6 +86,10 @@ const cc = StyleSheet.create({
 });
 
 
+// Un "avance de porcentaje" ("📊 Avance del trabajo: 80%") es UN solo registro que se reemplaza cada vez que se mueve la barra.
+export const esAvPct = (a) => !!(a && a.type === 'estado' && typeof a.t === 'string' && /Avance del trabajo:\s*\d+\s*%/i.test(a.t));
+const ultPctIdx = (lista) => { let u = -1; (lista || []).forEach((a, i) => { if (esAvPct(a)) u = i; }); return u; };
+
 export default function HomeScreen({ navigation, route }) {
   useTema(); // se vuelve a dibujar al cambiar ☀️/🌙
   const me = route.params?.me || {};
@@ -109,6 +113,7 @@ export default function HomeScreen({ navigation, route }) {
   const [fotoAmpliada, setFotoAmpliada] = useState(null);
   const [histPlaca, setHistPlaca] = useState(null);
   const [detOculto, setDetOculto] = useState({});
+  const [vehLista, setVehLista] = useState(false);      // cliente: ventana "Mis vehículos" (lista + agregar)
   const [vehModal, setVehModal] = useState(false);      // cliente: formulario para registrar su vehículo
   const [vehPregunta, setVehPregunta] = useState(false);  // cliente: pregunta inicial "¿deseas registrar tu vehículo?"
   const [avDetalle, setAvDetalle] = useState({}); // cliente: por vehículo, ¿ver todos los avances o solo el último?
@@ -507,6 +512,12 @@ export default function HomeScreen({ navigation, route }) {
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refrescando} onRefresh={cargarManual} />}>
 
+        <TouchableOpacity onPress={() => setVehLista(true)} activeOpacity={0.85} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 14, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#F5B700' }}>
+          <Text style={{ fontSize: 24 }}>🚗</Text>
+          <View style={{ flex: 1 }}><Text style={{ fontWeight: '900', fontSize: 14, color: '#16191d' }}>Mis vehículos ({misVehiculos.length})</Text><Text style={{ fontSize: 12, color: '#6b7480' }}>Ver mis vehículos o agregar uno nuevo</Text></View>
+          <View style={{ backgroundColor: '#F5B700', borderRadius: 10, paddingVertical: 7, paddingHorizontal: 12 }}><Text style={{ fontWeight: '900', fontSize: 12.5, color: '#16191d' }}>➕ Agregar</Text></View>
+        </TouchableOpacity>
+
         {sinLeer ? (
           <TouchableOpacity style={s.avisoBar} onPress={() => setNotifOpen(true)}>
             <Text style={s.avisoBarT}>🔔 Tienes {sinLeer} aviso(s) nuevo(s) — toca para ver</Text>
@@ -611,14 +622,14 @@ export default function HomeScreen({ navigation, route }) {
                 <Text style={s.cardH}>Técnico asignado</Text>
                 <Text style={s.cardTxt}>{v.mech || 'Por asignar'}{(v.mechsExtra || []).length ? ' + ' + v.mechsExtra.join(', ') : ''}{v.motivo ? ' · ' + v.motivo : ''}</Text>
 
-                <Text style={[s.cardH, { marginTop: 16 }]}>{avDetalle[v.id] ? 'Avisos del taller' : 'Último aviso del taller'}</Text>
+                <Text style={[s.cardH, { marginTop: 16 }]}>Avisos del taller</Text>
                 {(() => {
-                  const avsCli = (v.advances || []).map((a, k) => ({ a, k })).filter(({ a }) => avVisibleCliente(a));
+                  const upi = ultPctIdx(v.advances);
+                  const avsCli = (v.advances || []).map((a, k) => ({ a, k })).filter(({ a, k }) => avVisibleCliente(a) && (!esAvPct(a) || k === upi));
                   if (!avsCli.length) return <Text style={s.muted}>Por ahora no hay avisos. Cuando el taller te notifique un avance, aparecerá aquí.</Text>;
                   // Lo más nuevo SIEMPRE arriba (por fecha; si no hay fecha, por orden de llegada)
                   const ordenados = [...avsCli].sort((x, y) => ((y.a.at || 0) - (x.a.at || 0)) || (y.k - x.k));
-                  const todos = !!avDetalle[v.id];
-                  const lista = todos ? ordenados : ordenados.slice(0, 1);
+                  const lista = ordenados;
                   const filas = lista.map(({ a, k }, pos) => {
                     const clave = v.id + '-' + k;
                     const pendResp = a.type === 'atencion' && !a.respondido;
@@ -672,11 +683,6 @@ export default function HomeScreen({ navigation, route }) {
                   return (
                     <View>
                       {filas}
-                      {ordenados.length > 1 ? (
-                        <TouchableOpacity onPress={() => setAvDetalle({ ...avDetalle, [v.id]: !todos })} activeOpacity={0.85} style={{ marginTop: 10, backgroundColor: '#f1f4f8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
-                          <Text style={{ fontWeight: '800', color: '#1D4ED8', fontSize: 13.5 }}>{todos ? '▴ Ocultar el detalle' : '📋 Ver detalle de los avances (' + ordenados.length + ')'}</Text>
-                        </TouchableOpacity>
-                      ) : null}
                     </View>
                   );
                 })()}
@@ -709,21 +715,8 @@ export default function HomeScreen({ navigation, route }) {
           );
         }) : <Text style={s.muted}>No tienes vehículos en el taller ahora mismo.</Text>}
 
-        {/* Mis vehículos registrados: el cliente puede agregar los suyos (varios) cuando quiera */}
-        <Text style={[s.secTitle, { marginTop: 18 }]}>Mis vehículos registrados</Text>
-        {misVehiculos.length ? misVehiculos.map((v) => (
-          <View key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 12, padding: 12, marginTop: 8, borderWidth: 1, borderColor: '#eceff3' }}>
-            <Text style={{ fontSize: 24 }}>🚗</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '800', fontSize: 14, color: '#16191d' }}>{v.model || ((v.marca || '') + ' ' + (v.modelo || ''))}</Text>
-              <Text style={{ fontSize: 12, color: '#6b7480', marginTop: 2 }}>{v.plate}{v.color ? ' · ' + v.color : ''}{v.tipoVeh ? ' · ' + v.tipoVeh : ''}</Text>
-            </View>
-          </View>
-        )) : <Text style={s.muted}>Aún no has registrado ningún vehículo.</Text>}
-        <TouchableOpacity onPress={() => setVehModal(true)} style={{ backgroundColor: '#F5B700', borderRadius: 12, padding: 13, marginTop: 10 }}>
-          <Text style={{ textAlign: 'center', fontWeight: '900', fontSize: 14, color: '#16191d' }}>➕ Agregar vehículo</Text>
-        </TouchableOpacity>
         <PreguntaVehiculo visible={vehPregunta} onSi={() => cerrarPregunta(true)} onNo={() => cerrarPregunta(false)} />
+        <ListaMisVehiculos visible={vehLista} vehiculos={misVehiculos} onClose={() => setVehLista(false)} onAgregar={() => setVehModal(true)} />
         <ModalMiVehiculo visible={vehModal} marcas={data && data.config && data.config.marcas} onClose={() => setVehModal(false)} onSaved={() => { setVehModal(false); cargar(); }} />
 
         {/* Historial */}
@@ -1182,7 +1175,8 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
       const lista = Array.isArray(avance) ? avance : (avance ? [avance] : []);
       // Si el mecánico avanza o registra algo, el trabajo vuelve solo a "En reparación" (se quita "Esperando repuesto" / "En espera")
       if (!(cambios && cambios.status) && (!x.status || ['wait', 'espera', 'reprog'].includes(x.status)) && ((cambios && cambios.progress !== undefined) || lista.length)) nv.status = 'rep';
-      if (lista.length) nv.advances = [...(x.advances || []), ...lista.map((av) => ({ ...av, id: av.id || nuevoId(), at: av.at || Date.now(), notificadoCliente: notif ? visible : false, pendienteRevision: !!(notif && !puedeNotificar) }))];
+      const previos = lista.some(esAvPct) ? (x.advances || []).filter((q) => !esAvPct(q)) : (x.advances || []);
+      if (lista.length) nv.advances = [...previos, ...lista.map((av) => ({ ...av, id: av.id || nuevoId(), at: av.at || Date.now(), notificadoCliente: notif ? visible : false, pendienteRevision: !!(notif && !puedeNotificar) }))];
       return nv;
     });
     let notifs = data.notifs || [];
@@ -1467,9 +1461,10 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
 
           {(v.advances || []).length ? (
             <>
-              <Text style={[s.cardH, { marginTop: 18 }]}>{verTodosAv ? 'Historial del trabajo' : 'Último avance'}</Text>
-              {[...(v.advances || [])].reverse().slice(0, verTodosAv ? 1000 : 1).map((a, k) => {
+              <Text style={[s.cardH, { marginTop: 18 }]}>Historial del trabajo</Text>
+              {[...(v.advances || [])].reverse().map((a, k) => {
                 const real = (v.advances || []).length - 1 - k;
+                if (esAvPct(a) && real !== ultPctIdx(v.advances)) return null; // solo el último porcentaje
                 const pend = !['recep', 'term', 'estado'].includes(a.type) && a.notificadoCliente !== true;
                 const fts = fotosDe(a);
                 return (
@@ -1507,11 +1502,6 @@ export function TrabajoCard({ v, i, tallerId, cliente, abierto, onToggle, data, 
                 </View>
                 );
               })}
-              {(v.advances || []).length > 1 ? (
-                <TouchableOpacity onPress={() => setVerTodosAv(!verTodosAv)} activeOpacity={0.85} style={{ marginTop: 10, alignSelf: 'stretch', backgroundColor: '#f1f4f8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
-                  <Text style={{ fontWeight: '800', color: '#1D4ED8', fontSize: 13.5 }}>{verTodosAv ? '▴ Ocultar el detalle' : '📋 Ver detalle de los avances (' + (v.advances || []).length + ')'}</Text>
-                </TouchableOpacity>
-              ) : null}
             </>
           ) : null}
 

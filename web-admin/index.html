@@ -676,9 +676,10 @@ function renderMecList(sc){
 function openMec(id){mecSel=id;mecScreen='detail';renderPhone();}
 function backList(){mecScreen='list';mecSel=null;dispose3D();renderPhone();}
 // Avances: se muestra SOLO el último; el botón "Ver detalle" despliega todos
-window.AV_TODOS=window.AV_TODOS||{};
-function avListaHtml(v,filaFn,rer,vacio){const arr=v.advances||[];if(!arr.length)return vacio;const todos=!!window.AV_TODOS[v.id];const orden=arr.slice().reverse();const filas=(todos?orden:orden.slice(0,1)).map((a,i)=>filaFn(a,arr.length-1-i)).join('');const btn=arr.length>1?`<button class="wbtn wbtn-g" style="margin-top:8px;width:100%;color:#1D4ED8" onclick="avToggle(${v.id},'${rer}')">${todos?'▴ Ocultar el detalle':'📋 Ver detalle de los avances ('+arr.length+')'}</button>`:'';return filas+btn;}
-function avToggle(id,rer){window.AV_TODOS[id]=!window.AV_TODOS[id];if(rer==='order')renderOrderModal(id);else renderPhone();}
+function esAvPct(a){return !!(a&&a.type==='estado'&&typeof a.t==='string'&&/Avance del trabajo:\s*\d+\s*%/i.test(a.t));}
+// Bitácora: se ve TODO (fotos y descripciones) sin botón; el porcentaje es un solo registro (el último).
+function avListaHtml(v,filaFn,rer,vacio){const arr=v.advances||[];if(!arr.length)return vacio;let up=-1;arr.forEach((a,i)=>{if(esAvPct(a))up=i;});return arr.map((a,i)=>({a,i})).filter(x=>!esAvPct(x.a)||x.i===up).reverse().map(x=>filaFn(x.a,x.i)).join('');}
+function avToggle(){}
 function renderMecDetail(sc){
   const v=veh(mecSel);const st=STATUS[v.status]||{c:'espera',l:'Sin estado'};
   document.getElementById('appTitle').textContent=v.model.split(' ').slice(0,2).join(' ');
@@ -2990,7 +2991,7 @@ function verActaOpciones(id){const v=veh(id);if(!v)return;
   const full=confirm('¿Ver el ACTA COMPLETA (con trabajo realizado)?\n\nAceptar = acta completa\nCancelar = solo acta de recepción');
   window.open(API+'/api/'+(full?'trabajo':'acta')+'/'+CURRENT_TALLER+'/'+id,'_blank');}
 function gtProgreso(id,p){const v=veh(id);p=+p||0;if(p<=(v.progress||0)){renderWeb();return;}v.progress=p;v.progressAt=Date.now();if(v.status==='wait')v.status='rep';
-  v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'📊 Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:true});
+  v.advances=(v.advances||[]).filter(a=>!esAvPct(a));v.advances.push({id:Date.now()+Math.random(),at:Date.now(),t:'📊 Avance del trabajo: '+p+'%',m:v.mech||'Administración',type:'estado',ago:'ahora',notificadoCliente:true});
   try{(store.notifs=store.notifs||[]).push({id:'n'+Date.now()+Math.random().toString(36).slice(2,6),at:Date.now(),owner:v.owner,veh:v.model,text:'🔧 Tu '+v.model+' va al '+p+'% de avance',time:'ahora',read:false});}catch(e){}
   persistNow();renderWeb();toast('Avance guardado: '+p+'%');}
 function gtAvance(id){const v=veh(id);window._gtFotos=[];
@@ -3119,22 +3120,31 @@ function confirmarAsignarTecnico(id){
 function openPagoModal(id){const v=veh(id);
   document.getElementById('modalH').innerHTML=`<div><div style="font-size:11px;color:var(--signal);font-family:Space Mono">PAGO DEL SERVICIO</div><h2>${v.model} · ${v.plate}</h2></div>`;
   document.getElementById('modalB').innerHTML=`<div class="fld"><label>Tipo de pago</label><div class="wsev" id="pgTipo"><button class="on" data-t="completo" onclick="pgTipo(this,'completo')">Completo</button><button data-t="partes" onclick="pgTipo(this,'partes')">Por partes</button></div></div><div id="pgBody"></div>`;
-  window._pgTipo='completo';window._pgVeh=id;window._pgFoto=null;window._pgMats=[];pgRenderBody();document.getElementById('modal').classList.add('on');
+  window._pgTipo='completo';window._pgVeh=id;window._pgFoto=null;window._pgMats=[];window._pgRep=null;pgRenderBody();document.getElementById('modal').classList.add('on');
 }
 
-function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]).filter(m=>m&&!m.eliminado);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(m.delCliente?0:(+m.precio||0)*(+m.cant||1)),0);
-  return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#f7f9fb"><div style="font-weight:700;font-size:13px;margin-bottom:8px">🔩 Repuestos y materiales usados en la reparación</div>
-   ${L.map((m,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding:4px 0;flex-wrap:wrap"><input value="${String(m.nombre).replace(/"/g,'&quot;')}" style="flex:2;min-width:120px" oninput="pgMatEdit(${i},'nombre',this.value)">${m.delCliente?`<span style="font-size:11.5px;color:#2563EB;font-weight:700">Suministrado por el cliente</span>`:`<input type="number" value="${m.precio||''}" placeholder="Precio" style="width:90px" oninput="pgMatEdit(${i},'precio',this.value)">`}<input type="number" value="${m.cant||1}" min="1" style="width:56px" oninput="pgMatEdit(${i},'cant',this.value)">${m.delCliente?'':`<b id="pgMatSub${i}">${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</b>`}<label style="font-size:11px;display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" ${m.delCliente?'checked':''} onchange="pgMatCli(${i},this.checked)"> lo trajo el cliente</label><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Sin materiales agregados.</div>'}
-   ${cat.length?`<button class="wbtn" style="margin-top:8px;background:#FFF6D6;color:#8a6200;border:1px solid #F5B700" onclick="matCatAbrir()">📚 Materiales ya registrados (${cat.length})</button><div id="matCatBox" style="display:none;margin-top:8px;max-height:240px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px"></div>`:''}
-   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="pmN" list="pmCat" placeholder="Detalle" style="flex:2;min-width:140px" oninput="pmAuto()"><datalist id="pmCat">${cat.map(c=>`<option value="${String(c.nombre).replace(/"/g,'&quot;')}">`).join('')}</datalist><input id="pmP" type="number" placeholder="Precio" style="width:90px"><input id="pmC" type="number" value="1" min="1" style="width:60px"><button class="wbtn wbtn-p" onclick="pgMatAdd()">＋</button></div>
-   <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12.5px;font-weight:600;cursor:pointer;background:#EAF1FF;border-radius:10px;padding:8px 10px"><input type="checkbox" id="pmCli" style="width:17px;height:17px" onchange="document.getElementById('pmP').style.display=this.checked?'none':''"> El cliente suministró este repuesto (sin precio: solo detalle y cantidad; el acta dirá "Repuesto suministrado por el cliente")</label>
-   <div style="font-size:12.5px;margin-top:8px">Total materiales: <b id="pgMatTot">${cur} ${tot.toLocaleString('es-VE')}</b> · Se guardan para usarlos en otros carros.</div></div>`;}
+function pgMatsHtml(){const cur=curSym();const cat=(store.materiales||[]).filter(m=>m&&!m.eliminado);const L=window._pgMats||[];const tot=L.reduce((n,m)=>n+(m.delCliente?0:(+m.precio||0)*(+m.cant||1)),0);const R=window._pgRep;const esc2=x=>String(x==null?'':x).replace(/"/g,'&quot;');
+  const cards=L.map((m,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:9px 11px;margin-top:7px;border-radius:10px;border:1px solid ${m.delCliente?'#BFD3FB':'var(--line)'};background:${m.delCliente?'#EAF1FF':'#fff'}"><div style="flex:1"><b style="font-size:13px">${String(m.nombre).replace(/</g,'&lt;')}</b><div style="font-size:11.5px;color:var(--muted)">Cantidad: ${m.cant||1}</div>${m.delCliente?'<div style="font-size:12px;color:#2563EB;font-weight:700">🧰 Suministrado por el cliente</div>':`<div style="font-size:12.5px;font-weight:700">${cur} ${(+m.precio||0).toLocaleString('es-VE')} c/u · Total ${cur} ${((+m.precio||0)*(+m.cant||1)).toLocaleString('es-VE')}</div>`}</div><button class="wbtn wbtn-g" style="padding:2px 10px" onclick="pgRepAbrir('${m.delCliente?'cliente':'taller'}',${i})">Editar</button><button class="wbtn wbtn-g" style="padding:1px 8px" onclick="pgMatDel(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted);margin-top:6px">Aún no has agregado repuestos o materiales.</div>';
+  const panel=R?`<div style="border:2px solid ${R.modo==='cliente'?'#2563EB':'#F5B700'};border-radius:12px;padding:12px;margin-top:10px;background:#fff">
+     <div style="font-weight:800;font-size:13.5px">${R.modo==='cliente'?'🧰 Repuesto del cliente':'🔩 Repuesto con precio'}</div>
+     <div style="font-size:11.5px;color:var(--muted);margin:3px 0 8px">${R.modo==='cliente'?'Sin precio: solo detalle y cantidad. En el acta dirá "Repuesto suministrado por el cliente".':'Lo puso el taller: se cobra con precio y cantidad.'}</div>
+     ${R.modo!=='cliente'&&cat.length?`<button class="wbtn" style="margin-bottom:8px;background:#FFF6D6;color:#8a6200;border:1px solid #F5B700" onclick="matCatAbrir()">📚 Materiales ya registrados (${cat.length})</button><div id="matCatBox" style="display:none;margin-bottom:8px;max-height:220px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px"></div>`:''}
+     <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="pmN" list="pmCat" placeholder="Detalle del repuesto *" value="${esc2(R.nombre)}" style="flex:2;min-width:160px"><datalist id="pmCat">${cat.map(c=>`<option value="${esc2(c.nombre)}">`).join('')}</datalist>${R.modo!=='cliente'?`<input id="pmP" type="number" placeholder="Precio" value="${R.precio||''}" style="width:100px">`:''}<input id="pmC" type="number" value="${R.cant||1}" min="1" title="Cantidad" style="width:70px"></div>
+     <div style="display:flex;gap:8px;margin-top:10px"><button class="wbtn wbtn-p" onclick="pgRepGuardar()">Guardar</button><button class="wbtn wbtn-g" onclick="pgRepCancelar()">Cancelar</button></div></div>`:'';
+  return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#f7f9fb"><div style="font-weight:700;font-size:13px;margin-bottom:2px">🔩 Repuestos y materiales usados en la reparación</div>
+   <div style="font-size:11.5px;color:var(--muted)">Agrega los que puso el taller (con precio) o los que trajo el cliente (sin precio). Aparecen en el acta.</div>
+   ${cards}
+   ${R?'':`<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="wbtn wbtn-p" onclick="pgRepAbrir('taller',null)">➕ Repuesto con precio</button><button class="wbtn" style="background:#EAF1FF;color:#1D4ED8;border:1px solid #2563EB" onclick="pgRepAbrir('cliente',null)">🧰 Repuesto del cliente</button></div>`}
+   ${panel}
+   <div style="font-size:12.5px;margin-top:10px">Total repuestos y materiales: <b id="pgMatTot">${cur} ${tot.toLocaleString('es-VE')}</b></div></div>`;}
 function pmAuto(){}
-function pgMatCli(i,v){const m=window._pgMats[i];if(!m)return;m.delCliente=!!v;if(v)m.precio=0;pgRenderBody();}
-function pgMatAdd(){const n=(document.getElementById('pmN').value||'').trim();const cli=!!(document.getElementById('pmCli')&&document.getElementById('pmCli').checked);const p=cli?0:(+document.getElementById('pmP').value||0);const c=+document.getElementById('pmC').value||1;if(!n){toast('Escribe el detalle');return;}
-  if(cli){window._pgMats.push({nombre:n,precio:0,cant:c,delCliente:true});pgRenderBody();return;}
-  window._pgMats.push({nombre:n,precio:p,cant:c});if(!store.materiales)store.materiales=[];const ex=store.materiales.find(x=>String(x.nombre).toLowerCase()===n.toLowerCase());if(ex){ex.precio=p;ex.eliminado=false;}else store.materiales.push({id:Date.now(),nombre:n,precio:p});
-  persistData();pgRenderBody();}
+function pgRepAbrir(modo,idx){const m=idx!=null?window._pgMats[idx]:null;window._pgRep={modo,idx,nombre:m?m.nombre:'',precio:m&&!m.delCliente?m.precio:'',cant:m?m.cant:1};pgRenderBody();}
+function pgRepCancelar(){window._pgRep=null;pgRenderBody();}
+function pgRepGuardar(){const R=window._pgRep;if(!R)return;const n=(document.getElementById('pmN').value||'').trim();const cli=R.modo==='cliente';const p=cli?0:(+(document.getElementById('pmP')||{}).value||0);const c=Math.max(1,+document.getElementById('pmC').value||1);if(!n){toast('Escribe el detalle del repuesto');return;}
+  const it=cli?{nombre:n,precio:0,cant:c,delCliente:true}:{nombre:n,precio:p,cant:c};
+  if(R.idx!=null)window._pgMats[R.idx]=it;else window._pgMats.push(it);
+  if(!cli){if(!store.materiales)store.materiales=[];const ex=store.materiales.find(x=>String(x.nombre).toLowerCase()===n.toLowerCase());if(ex){ex.precio=p;ex.eliminado=false;}else store.materiales.push({id:Date.now(),nombre:n,precio:p});persistData();}
+  window._pgRep=null;pgRenderBody();}
 function pgMatDel(i){window._pgMats.splice(i,1);pgRenderBody();}
 function pgTipo(b,t){document.querySelectorAll('#pgTipo button').forEach(x=>x.classList.remove('on'));b.classList.add('on');window._pgTipo=t;pgRenderBody();}
 function pgRenderBody(){const cur=curSym();const now=new Date();const fecha=now.toISOString().slice(0,10);const hora=now.toTimeString().slice(0,5);const t=window._pgTipo;
@@ -3837,5 +3847,5 @@ document.addEventListener('DOMContentLoaded',_iconoTema);
     <div id="cotizarBody"></div>
   </div>
 </div>
-<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v298</div></body>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#8a94a3;z-index:5;pointer-events:none">TallerOS web v299</div></body>
 </html>

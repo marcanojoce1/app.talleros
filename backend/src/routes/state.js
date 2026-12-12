@@ -115,6 +115,18 @@ function fusionarPorId(actual, entrante, fusionarItem) {
 // vehículo ligeramente distintas (uno no se enteró todavía del último avance del otro),
 // reemplazar el vehículo completo borraba en silencio esos avances. Aquí se fusiona el
 // arreglo de avances en vez de reemplazarlo — nunca se pierde uno que un lado no conocía.
+// El avance por porcentaje ("📊 Avance del trabajo: N%") es UN solo registro: se conserva solo el de mayor porcentaje (el último).
+const PCT_RE = /Avance del trabajo:\s*(\d+)\s*%/i;
+function colapsarProgreso(advs) {
+  if (!Array.isArray(advs)) return advs;
+  let mejor = -1, mejorPct = -1;
+  advs.forEach((a, i) => {
+    const m = a && a.type === 'estado' && typeof a.t === 'string' ? a.t.match(PCT_RE) : null;
+    if (m && +m[1] >= mejorPct) { mejorPct = +m[1]; mejor = i; }
+  });
+  if (mejor < 0) return advs;
+  return advs.filter((a, i) => i === mejor || !(a && a.type === 'estado' && typeof a.t === 'string' && PCT_RE.test(a.t)));
+}
 function fusionarVehiculo(actualV, entranteV) {
   const merged = { ...actualV, ...entranteV };
   // Si el número de orden cambió, es una recepción NUEVA (el carro volvió por otro
@@ -122,7 +134,7 @@ function fusionarVehiculo(actualV, entranteV) {
   // vengan vacíos), NO "rescatar" los avances del trabajo anterior ya cerrado.
   const esRecepcionNueva = entranteV.numOrden != null && entranteV.numOrden !== actualV.numOrden;
   if (esRecepcionNueva) {
-    merged.advances = entranteV.advances || [];
+    merged.advances = colapsarProgreso(entranteV.advances || []);
     return merged;
   }
   const advA = actualV.advances || [];
@@ -140,7 +152,7 @@ function fusionarVehiculo(actualV, entranteV) {
       const k = base.findIndex((b) => b && b.id === a.id);
       if (k >= 0 && (a.editadoAt || 0) > (base[k].editadoAt || 0)) base[k] = a;
     });
-    merged.advances = base;
+    merged.advances = colapsarProgreso(base);
   }
   // El avance del trabajo NUNCA retrocede dentro de la misma orden (el cliente no debe ver 80% y luego 50%).
   if (Number(entranteV.progress) < Number(actualV.progress || 0)) {

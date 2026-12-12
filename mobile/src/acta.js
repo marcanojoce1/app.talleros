@@ -47,6 +47,23 @@ function cargarModulo(nombre) {
   return null;
 }
 
+
+// Baja el PDF ya armado por el servidor (?formato=pdf) y abre el menú de compartir. Devuelve true si lo logró.
+// No usa expo-print (que puede fallar en algunas versiones de la app); si algo falla devuelve false y se usa el método anterior.
+async function compartirPDFDelServidor(urlPdf, nombre, dialogTitle) {
+  try {
+    const FS0 = cargarModulo('fs'); const Sh = cargarModulo('sharing');
+    if (!FS0 || !FS0.downloadAsync || !FS0.cacheDirectory || !Sh || !Sh.isAvailableAsync || !(await Sh.isAvailableAsync())) return false;
+    const token = await getToken();
+    const destino = FS0.cacheDirectory + nombre;
+    try { if (FS0.deleteAsync) await FS0.deleteAsync(destino, { idempotent: true }); } catch (e) {}
+    const r = await FS0.downloadAsync(urlPdf, destino, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!r || r.status !== 200 || !r.uri) return false;
+    await Sh.shareAsync(r.uri, { mimeType: 'application/pdf', dialogTitle, UTI: 'com.adobe.pdf' });
+    return true;
+  } catch (e) { return false; }
+}
+
 // Arma un nombre de archivo significativo: Orden-<n>_<placa>_<fecha>
 function nombreArchivo(veh, tipo) {
   const pre = tipo === 'trabajo' ? 'Trabajo' : 'Acta';
@@ -80,6 +97,7 @@ export async function compartirCotizacionPDF(tallerId, cot) {
   const Print = cargarModulo('print');
   const Sharing = cargarModulo('sharing');
   const urlDoc = `${base}/api/cotizacion/${tallerId}/${cot.id}`;
+  if (await compartirPDFDelServidor(urlDoc + '?formato=pdf', 'Cotizacion_' + String(numTxt).replace(/[^A-Za-z0-9-]/g, '') + '.pdf', titulo + ' ' + numTxt)) return;
 
   if (!Print || !Print.printToFileAsync) {
     Alert.alert(titulo, 'Se abrirá en el navegador. Desde ahí puedes imprimirlo, guardarlo como PDF o compartirlo.', [
@@ -155,6 +173,7 @@ export async function compartirResumenEsperaPDF(tallerId, estado = 'espera') {
   const Print = cargarModulo('print');
   const Sharing = cargarModulo('sharing');
   const urlDoc = `${base}/api/resumen-espera/${tallerId}?estado=${estado}`;
+  if (await compartirPDFDelServidor(urlDoc + '&formato=pdf', 'Resumen_' + estado + '.pdf', titulo)) return;
 
   if (!Print || !Print.printToFileAsync) {
     Alert.alert(titulo, 'Se abrirá en el navegador. Desde ahí puedes imprimirlo, guardarlo como PDF o compartirlo.', [
@@ -167,7 +186,7 @@ export async function compartirResumenEsperaPDF(tallerId, estado = 'espera') {
     let html;
     try {
       const token = await getToken();
-      const res = await fetch(`${urlDoc}?raw=1`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      const res = await fetch(`${urlDoc}&raw=1`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
       if (!res.ok) throw new Error('servidor ' + res.status);
       html = await res.text();
     } catch (netErr) {
@@ -228,6 +247,23 @@ export async function compartirActaPDF(tallerId, veh, tipo = 'acta') {
 
   const Print = cargarModulo('print');
   const Sharing = cargarModulo('sharing');
+
+  // 1º intento: bajar el PDF ya armado por el servidor y compartirlo (no depende de expo-print, que en algunas
+  // versiones de la app falla con "PrintOptions"). Si algo falla, sigue el método de siempre más abajo.
+  try {
+    const FS0 = cargarModulo('fs');
+    if (FS0 && FS0.downloadAsync && FS0.cacheDirectory && Sharing && Sharing.isAvailableAsync && (await Sharing.isAvailableAsync())) {
+      const token = await getToken();
+      const destino0 = FS0.cacheDirectory + nombreArchivo(veh, tipo);
+      try { if (FS0.deleteAsync) await FS0.deleteAsync(destino0, { idempotent: true }); } catch (e) {}
+      const r0 = await FS0.downloadAsync(`${base}/api/${ruta}/${tallerId}/${veh.id}?formato=pdf` + (veh.histId ? '&hist=' + veh.histId : ''), destino0,
+        { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      if (r0 && r0.status === 200 && r0.uri) {
+        await Sharing.shareAsync(r0.uri, { mimeType: 'application/pdf', dialogTitle: titulo + ' — ' + (veh.model || 'vehículo'), UTI: 'com.adobe.pdf' });
+        return;
+      }
+    }
+  } catch (e) { /* si falla, se usa el método anterior */ }
 
   // Sin módulos nativos → abrir en el navegador (desde ahí se puede imprimir/compartir)
   if (!Print || !Print.printToFileAsync) {

@@ -107,3 +107,34 @@ export function ModalMiVehiculo({ visible, onClose, onSaved, marcas }) {
     </ModalKB>
   );
 }
+
+// "Mis vehículos": lista de los vehículos del cliente con el botón de agregar FIJO arriba (no hay que bajar aunque tenga muchos)
+export function ListaMisVehiculos({ visible, onClose, vehiculos, onAgregar }) {
+  return (
+    <ModalKB visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: '#f6f7f9' }}>
+        <View style={{ paddingTop: 44, paddingBottom: 12, paddingHorizontal: 16, backgroundColor: '#16191d', flexDirection: 'row', alignItems: 'center' }}>
+          <Text style={{ flex: 1, color: '#fff', fontWeight: '900', fontSize: 18 }}>🚗 Mis vehículos ({(vehiculos || []).length})</Text>
+          <TouchableOpacity onPress={onClose}><Text style={{ color: '#F5B700', fontWeight: '800', fontSize: 15 }}>Cerrar</Text></TouchableOpacity>
+        </View>
+        <View style={{ padding: 14, paddingBottom: 6 }}>
+          <TouchableOpacity onPress={onAgregar} style={{ backgroundColor: '#F5B700', borderRadius: 14, padding: 14 }}>
+            <Text style={{ textAlign: 'center', fontWeight: '900', fontSize: 15, color: '#16191d' }}>➕ Agregar nuevo vehículo</Text>
+          </TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 14, paddingTop: 6, paddingBottom: 40 }}>
+          {(vehiculos || []).length ? vehiculos.map((v) => (
+            <View key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 12, padding: 12, marginTop: 8, borderWidth: 1, borderColor: '#eceff3' }}>
+              <Text style={{ fontSize: 26 }}>🚗</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '800', fontSize: 14.5, color: '#16191d' }}>{v.model || ((v.marca || '') + ' ' + (v.modelo || ''))}</Text>
+                <Text style={{ fontSize: 12.5, color: '#6b7480', marginTop: 2 }}>{v.plate}{v.color ? ' · ' + v.color : ''}{v.tipoVeh ? ' · ' + v.tipoVeh : ''}</Text>
+                {v.recepcion && !v.cerrada ? <Text style={{ fontSize: 11.5, color: '#b45309', fontWeight: '800', marginTop: 2 }}>🔧 En el taller</Text> : null}
+              </View>
+            </View>
+          )) : <Text style={{ color: '#6b7480', textAlign: 'center', marginTop: 30 }}>Aún no has registrado ningún vehículo.{'\n'}Toca "Agregar nuevo vehículo".</Text>}
+        </ScrollView>
+      </View>
+    </ModalKB>
+  );
+}
